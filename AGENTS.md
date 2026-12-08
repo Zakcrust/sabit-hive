@@ -63,7 +63,7 @@ Order: `mockup` (if needed) → `01-spec` → `02-backend` → `03-frontend` →
 | `docs-standards.md` | ERD, DDL, diagrams, OpenAPI, ADR, requirement formats |
 | `workflow.md` | Branching, commits, PR template, definition of done |
 | `deployment.md` | Building, migrating and running the API and web app under pm2 on UAT/production |
-| `swarm.md` | Running the agent team (`.kiro/agents/`): roles, backlog items, scheduler, web monitor |
+| `swarm.md` | Running the agent team (`.agents/agents/`, `.kiro/agents/`): roles, backlog items, scheduler, web monitor |
 | `projects.md` | Many projects from one monitor: where they live, shared Postgres, ports, sessions |
 | `autonomy.md` | The user is not available: who approves, what is escalated (E1-E7), decision records |
 | `extending.md` | A rule does not fit, or the need is not covered (realtime, jobs, uploads, multi-tenant, other DB) |

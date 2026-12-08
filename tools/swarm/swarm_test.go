@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -105,9 +106,10 @@ func repo(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	must(os.MkdirAll(filepath.Join(root, ".kiro", "agents"), 0o755))
 	for _, r := range []string{"po", "ba", "ux", "architect", "backend", "frontend", "qa", "tech-writer"} {
-		must(os.WriteFile(filepath.Join(root, ".kiro", "agents", "swarm-"+r+".json"), []byte("{}"), 0o644))
+		dir := filepath.Join(root, ".agents", "agents", "swarm-"+r)
+		must(os.MkdirAll(dir, 0o755))
+		must(os.WriteFile(filepath.Join(dir, "agent.md"), []byte("---\nname: swarm-"+r+"\n---\n"), 0o644))
 	}
 	must(os.MkdirAll(filepath.Join(root, "docs", "backlog"), 0o755))
 	b, err := os.ReadFile("../../docs/backlog/_template.md")
@@ -118,14 +120,14 @@ func repo(t *testing.T) string {
 
 func startSched(t *testing.T, root string, cfg Config, scenario string) *Sched {
 	t.Helper()
-	fake, _ := filepath.Abs("testdata/fake-kiro.py")
-	t.Setenv("SWARM_KIRO_BIN", fake)
+	fake, _ := filepath.Abs("testdata/fake-agy.py")
+	t.Setenv("SWARM_AGY_BIN", fake)
 	t.Setenv("FAKE_SCENARIO", scenario)
 	hub, err := newHub(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return newSched(root, cfg, hub, newKiroRunner(root))
+	return newSched(root, cfg, hub, newAgyRunner(root))
 }
 
 func drive(t *testing.T, s *Sched, ticks int) {
@@ -207,7 +209,11 @@ func TestGatedModeStopsAtApproval(t *testing.T) {
 
 func TestReplyIsExecutedByMaster(t *testing.T) {
 	root := repo(t)
-	if err := os.WriteFile(filepath.Join(root, ".kiro", "agents", "swarm-master.json"), []byte("{}"), 0o644); err != nil {
+	masterDir := filepath.Join(root, ".agents", "agents", "swarm-master")
+	if err := os.MkdirAll(masterDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(masterDir, "agent.md"), []byte("---\nname: swarm-master\n---\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	cfg := defaultConfig()
@@ -396,8 +402,8 @@ const hiveRepo = "../.."
 
 func testManager(t *testing.T) *Manager {
 	t.Helper()
-	fake, _ := filepath.Abs("testdata/fake-kiro.py")
-	t.Setenv("SWARM_KIRO_BIN", fake)
+	fake, _ := filepath.Abs("testdata/fake-agy.py")
+	t.Setenv("SWARM_AGY_BIN", fake)
 	t.Setenv("FAKE_SCENARIO", "happy")
 	hive, _ := filepath.Abs(hiveRepo)
 	cfg := defaultConfig()
@@ -452,8 +458,8 @@ func TestCreateProject(t *testing.T) {
 			t.Errorf("%s was copied", rel)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(p.Root, ".kiro", "agents", "swarm-po.json")); err != nil {
-		t.Errorf("agents link broken: %v", err)
+	if _, err := os.Stat(filepath.Join(p.Root, ".agents", "agents", "swarm-po", "agent.md")); err != nil {
+		t.Errorf("agents missing: %v", err)
 	}
 	if !p.S.Roles["swarm-master"] || !p.S.Roles["swarm-po"] {
 		t.Errorf("roles %v", p.S.Roles)
@@ -653,7 +659,7 @@ func TestPurgeProjectDeletesEverythingOfTheProjectOnly(t *testing.T) {
 		t.Fatalf("dropped %v", dropped)
 	}
 	// the agents link pointed into the hive: deleting the project must not follow it
-	if _, err := os.Stat(filepath.Join(m.Hive, ".kiro", "agents", "swarm-po.json")); err != nil {
+	if _, err := os.Stat(filepath.Join(m.Hive, ".agents", "agents", "swarm-po", "agent.md")); err != nil {
 		t.Fatalf("the hive's agents were damaged: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(b.Root, "swarm.project.json")); err != nil {
@@ -783,34 +789,34 @@ func writeScript(t *testing.T, body string) string {
 	return p
 }
 
-func TestCheckKiroDetectsAnOldCLI(t *testing.T) {
-	old := writeScript(t, `case "$1" in --version) echo "kiro-cli 2.12.1";; chat) echo "Usage: kiro-cli chat [OPTIONS]"; echo "  --agent <AGENT>";; esac`)
-	st := checkKiro(old)
-	if st.OK || st.Version != "kiro-cli 2.12.1" || !strings.Contains(st.Message, "--output-format") || !strings.Contains(st.Message, "kiro-cli update") {
+func TestCheckAgyDetectsAnOldCLI(t *testing.T) {
+	old := writeScript(t, `case "$1" in --version) echo "agy 0.9.0";; --help) echo "Usage: agy [OPTIONS]"; echo "  --agent <AGENT>";; esac`)
+	st := checkAgy(old)
+	if st.OK || st.Version != "agy 0.9.0" || !strings.Contains(st.Message, "--output-format") || !strings.Contains(st.Message, "Update Antigravity CLI") {
 		t.Fatalf("old cli: %+v", st)
 	}
-	fake, _ := filepath.Abs("testdata/fake-kiro.py")
-	if st := checkKiro(fake); !st.OK {
+	fake, _ := filepath.Abs("testdata/fake-agy.py")
+	if st := checkAgy(fake); !st.OK {
 		t.Fatalf("supported cli rejected: %+v", st)
 	}
-	if st := checkKiro("/nonexistent/kiro-cli"); st.OK || !strings.Contains(st.Message, "cannot run") {
+	if st := checkAgy("/nonexistent/agy"); st.OK || !strings.Contains(st.Message, "cannot run") {
 		t.Fatalf("missing binary: %+v", st)
 	}
 }
 
 func TestRunErrorCarriesStderr(t *testing.T) {
 	bin := writeScript(t, `echo "error: unexpected argument '--output-format' found" >&2; exit 2`)
-	r := &KiroRunner{Bin: bin, Root: t.TempDir()}
+	r := &AgyRunner{Bin: bin, Root: t.TempDir()}
 	res := r.Run(context.Background(), "r1", RunSpec{Agent: "swarm-po", Task: "x"}, func(Event) {})
 	if res.OK || !strings.Contains(res.Err, "unexpected argument '--output-format'") {
 		t.Fatalf("the real reason was lost: %+v", res)
 	}
 }
 
-func TestUnusableKiroHoldsRunsInsteadOfBurningAttempts(t *testing.T) {
+func TestUnusableAgyHoldsRunsInsteadOfBurningAttempts(t *testing.T) {
 	m := testManager(t)
-	bad := KiroStatus{Message: "kiro-cli 2.12.1 does not support --output-format"}
-	m.CheckKiro = func() KiroStatus { return bad }
+	bad := AgyStatus{Message: "agy 0.9.0 does not support --output-format"}
+	m.CheckAgy = func() AgyStatus { return bad }
 	p, err := m.Create("held")
 	if err != nil {
 		t.Fatal(err)
@@ -820,7 +826,7 @@ func TestUnusableKiroHoldsRunsInsteadOfBurningAttempts(t *testing.T) {
 	drive(t, p.S, 5)
 	for _, e := range p.S.Hub.Since(0, 0) {
 		if e.Kind == "run_start" {
-			t.Fatal("an agent run started although kiro-cli is unusable")
+			t.Fatal("an agent run started although agy is unusable")
 		}
 	}
 	if g := loadGoals(p.Root); len(g) != 1 || g[0].Status != "new" {
@@ -831,18 +837,128 @@ func TestUnusableKiroHoldsRunsInsteadOfBurningAttempts(t *testing.T) {
 	r.Host = "localhost:1"
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
-	if !strings.Contains(w.Body.String(), `"kiro":{"ok":false`) || !strings.Contains(w.Body.String(), "--output-format") {
+	if !strings.Contains(w.Body.String(), `"agy":{"ok":false`) || !strings.Contains(w.Body.String(), "--output-format") {
 		t.Fatalf("api does not report it: %s", w.Body.String())
 	}
 
 	// after the CLI is updated the queued goal is planned without a retry
-	m.kmu.Lock()
-	m.CheckKiro = func() KiroStatus { return KiroStatus{OK: true} }
-	m.kiroAt = time.Time{}
-	m.kmu.Unlock()
+	m.amu.Lock()
+	m.CheckAgy = func() AgyStatus { return AgyStatus{OK: true} }
+	m.agyAt = time.Time{}
+	m.amu.Unlock()
 	drive(t, p.S, 3)
 	if items, _ := loadItems(p.Root); len(items) != 1 {
 		t.Fatalf("goal was not planned after the CLI became usable: %d items", len(items))
+	}
+}
+
+func TestTelegramBotPromptingAndReporting(t *testing.T) {
+	m := testManager(t)
+	p, err := m.Create("tg-app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitSetup(t, p)
+
+	type sentMsg struct {
+		Thread int64
+		Text   string
+	}
+	var sent []sentMsg
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/createForumTopic") {
+			w.Write([]byte(`{"ok":true,"result":{"message_thread_id":77}}`))
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/sendMessage") {
+			var body struct {
+				Thread int64  `json:"message_thread_id"`
+				Text   string `json:"text"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			sent = append(sent, sentMsg{Thread: body.Thread, Text: body.Text})
+			w.Write([]byte(`{"ok":true,"result":{}}`))
+			return
+		}
+		w.Write([]byte(`{"ok":true,"result":[]}`))
+	}))
+	defer srv.Close()
+
+	bot := &TelegramBot{
+		Token:         "test-token",
+		Allowed:       map[int64]bool{-100123: true},
+		M:             m,
+		BaseURL:       srv.URL,
+		Client:        srv.Client(),
+		selected:      map[topicTarget]string{},
+		projectTopics: map[string]topicTarget{},
+		reportTopics:  map[string]topicTarget{},
+		watched:       map[string]bool{},
+	}
+
+	// Unauthorized chat must be ignored
+	bot.handleMessage(context.Background(), &tgMessage{Text: "/projects", Chat: struct{ ID int64 `json:"id"` }{ID: 9999}})
+	if len(sent) != 0 {
+		t.Fatalf("unauthorized chat received reply: %v", sent)
+	}
+
+	// Authorized group topic 10: /use tg-app and plain text goal
+	bot.handleMessage(context.Background(), &tgMessage{MessageThreadID: 10, Text: "/use tg-app", Chat: struct{ ID int64 `json:"id"` }{ID: -100123}})
+	bot.handleMessage(context.Background(), &tgMessage{MessageThreadID: 10, Text: "Bangun fitur login", Chat: struct{ ID int64 `json:"id"` }{ID: -100123}})
+	if len(sent) != 2 || sent[0].Thread != 10 || sent[1].Thread != 10 || !strings.Contains(sent[1].Text, "GOAL-") {
+		t.Fatalf("unexpected topic replies: %+v", sent)
+	}
+	if g := loadGoals(p.Root); len(g) != 1 || g[0].Status != "new" {
+		t.Fatalf("goal not created from telegram: %+v", g)
+	}
+
+	// Topic 20 dedicated to escalations globally
+	bot.handleMessage(context.Background(), &tgMessage{MessageThreadID: 20, Text: "/settopic escalations global", Chat: struct{ ID int64 `json:"id"` }{ID: -100123}})
+	escTargets := bot.targetsForEvent("tg-app", Event{Kind: "escalation", Item: "BL-001", Text: "E2: API key needed"})
+	if len(escTargets) != 1 || escTargets[0].ThreadID != 20 {
+		t.Fatalf("expected escalation target thread 20, got %+v", escTargets)
+	}
+	runTargets := bot.targetsForEvent("tg-app", Event{Kind: "run_end", Agent: "swarm-qa", Item: "BL-001", Status: "ok"})
+	if len(runTargets) != 1 || runTargets[0].ThreadID != 10 {
+		t.Fatalf("expected run_end target thread 10, got %+v", runTargets)
+	}
+
+	// Auto-create forum topic when /newproject is run in a group
+	sent = nil
+	bot.handleMessage(context.Background(), &tgMessage{MessageThreadID: 1, Text: "/newproject auto-app", Chat: struct{ ID int64 `json:"id"` }{ID: -100123}})
+	if len(sent) != 2 || sent[0].Thread != 77 || sent[1].Thread != 1 {
+		t.Fatalf("expected welcome in thread 77 and confirmation in thread 1, got %+v", sent)
+	}
+	autoTargets := bot.targetsForEvent("auto-app", Event{Kind: "run_end", Agent: "swarm-po", Status: "ok"})
+	if len(autoTargets) != 1 || autoTargets[0].ThreadID != 77 {
+		t.Fatalf("expected auto-app reports routed to thread 77, got %+v", autoTargets)
+	}
+}
+
+func TestDualRunnerSelectionAndKiroRunner(t *testing.T) {
+	t.Setenv("SWARM_RUNNER", "")
+	t.Setenv("SWARM_AGY_BIN", "")
+	t.Setenv("SWARM_KIRO_BIN", "")
+
+	if got := resolveRunnerKind(t.TempDir(), "kiro"); got != "kiro" {
+		t.Fatalf("explicit kiro: got %q", got)
+	}
+	if got := resolveRunnerKind(t.TempDir(), "agy"); got != "agy" {
+		t.Fatalf("explicit agy: got %q", got)
+	}
+	t.Setenv("SWARM_KIRO_BIN", "/tmp/kiro-cli")
+	if got := resolveRunnerKind(t.TempDir(), ""); got != "kiro" {
+		t.Fatalf("SWARM_KIRO_BIN fallback: got %q", got)
+	}
+	t.Setenv("SWARM_RUNNER", "agy")
+	if got := resolveRunnerKind(t.TempDir(), ""); got != "agy" {
+		t.Fatalf("SWARM_RUNNER=agy: got %q", got)
+	}
+
+	fake, _ := filepath.Abs("testdata/fake-kiro.py")
+	st := checkKiro(fake)
+	if !st.OK || st.Runner != "kiro" {
+		t.Fatalf("checkKiro failed on fake-kiro.py: %+v", st)
 	}
 }
 

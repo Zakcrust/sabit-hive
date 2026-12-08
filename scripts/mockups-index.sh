@@ -13,7 +13,18 @@ tmp="$(mktemp)"
     title="$(grep -m1 '^# ' "$notes" | sed 's/^# MK-[0-9]* *//')"
     status="$(grep -m1 -i '^Status:' "$notes" | sed 's/^[Ss]tatus: *//')"
     req="$(grep -m1 -i '^Requirement:' "$notes" | sed 's/^[Rr]equirement: *//')"
-    echo "| [$id]($dir/index.html) | $title | ${status:-TBD} | ${req:-TBD} |"
+    link=""
+    if [ -f "$root/$dir/index.html" ]; then
+      link="[$id]($dir/index.html)"
+      if [ -f "$root/$dir/preview.png" ]; then
+        link="$link ([preview]($dir/preview.png))"
+      fi
+    elif [ -f "$root/$dir/preview.png" ]; then
+      link="[$id]($dir/preview.png)"
+    else
+      link="[$id]($dir/notes.md)"
+    fi
+    echo "| $link | $title | ${status:-TBD} | ${req:-TBD} |"
   done
 } > "$tmp"
 [ "$(wc -l < "$tmp")" -le 2 ] && echo "_No mockups yet._" > "$tmp"

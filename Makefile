@@ -3,7 +3,7 @@ SHELL := /bin/bash
 export
 
 GOOSE_VERSION    := v3.24.1
-SQLC_VERSION     := v1.28.0
+SQLC_VERSION     := v1.31.1
 GOLANGCI_VERSION := v2.15.0
 OAPI_TS          := openapi-typescript@7.13.0
 SPECTRAL         := @stoplight/spectral-cli@6.17.1
@@ -89,7 +89,7 @@ skills-update: ## Refresh vendored antislop skills
 backlog: ## List backlog items (stage, owner, status)
 	./scripts/backlog-list.sh
 
-hive: ## Run Sabit Hive: the agent team and its monitor (http://127.0.0.1:7777). Needs kiro-cli logged in
+hive: ## Run Sabit Hive: the agent team and its monitor (http://127.0.0.1:7777). Needs agy or kiro-cli logged in
 	cd tools/swarm && go run . --root ../..
 hive-monitor: ## Monitor only, starts no agents
 	cd tools/swarm && go run . --root ../.. --no-run

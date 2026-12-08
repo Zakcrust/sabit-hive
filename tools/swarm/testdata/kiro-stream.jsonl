@@ -1,0 +1,10 @@
+{"type":"runStarted","data":{"payloadSchema":"acp","acpProtocolVersion":1,"engine":"v3"}}
+{"type":"sessionUpdate","data":{"sessionId":"s","update":{"sessionUpdate":"config_option_update","configOptions":[]}}}
+{"type":"sessionUpdate","data":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Reading the item "}}}}
+{"type":"sessionUpdate","data":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"first."}}}}
+{"type":"sessionUpdate","data":{"sessionId":"s","update":{"sessionUpdate":"tool_call","toolCallId":"t1","title":"List files","kind":"execute","rawInput":{"command":"ls docs/backlog"}}}}
+{"type":"sessionUpdate","data":{"sessionId":"s","update":{"sessionUpdate":"tool_call_update","toolCallId":"t1","status":"in_progress"}}}
+{"type":"sessionUpdate","data":{"sessionId":"s","update":{"sessionUpdate":"tool_call_update","toolCallId":"t1","status":"completed","title":"List files","content":[{"type":"content","content":{"type":"text","text":"Output:\n_template.md\n"}}]}}}
+{"type":"sessionUpdate","data":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"DONE"}}}}
+{"type":"metadata","data":{"sessionId":"s","meteringUsage":[{"value":0.25,"unit":"credit"}],"turnDurationMs":10}}
+{"type":"runFinished","data":{"sessionId":"s","status":"success","stopReason":"end_turn","finalText":"DONE"}}

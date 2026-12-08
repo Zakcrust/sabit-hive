@@ -104,7 +104,7 @@ type Sched struct {
 	Hub    *Hub
 	Runner Runner
 	Roles  map[string]bool
-	// Gate, when set, returns a reason to hold all runs (for example an unusable kiro-cli).
+	// Gate, when set, returns a reason to hold all runs (for example an unusable agy CLI).
 	Gate func() string
 
 	mu          sync.Mutex
@@ -122,8 +122,12 @@ type Sched struct {
 
 func newSched(root string, cfg Config, hub *Hub, r Runner) *Sched {
 	roles := map[string]bool{}
-	m, _ := filepath.Glob(filepath.Join(root, ".kiro", "agents", "swarm-*.json"))
+	m, _ := filepath.Glob(filepath.Join(root, ".agents", "agents", "swarm-*", "agent.md"))
 	for _, p := range m {
+		roles[filepath.Base(filepath.Dir(p))] = true
+	}
+	km, _ := filepath.Glob(filepath.Join(root, ".kiro", "agents", "swarm-*.json"))
+	for _, p := range km {
 		roles[strings.TrimSuffix(filepath.Base(p), ".json")] = true
 	}
 	return &Sched{Root: root, Cfg: cfg, Hub: hub, Runner: r, Roles: roles,
@@ -241,6 +245,7 @@ func (s *Sched) start(ctx context.Context, key string, spec RunSpec, before *Ite
 				s.mu.Unlock()
 			}
 		}
+		openFigCraftForAgent(spec.Agent)
 		res := s.Runner.Run(rctx, id, spec, emit)
 
 		status := "ok"

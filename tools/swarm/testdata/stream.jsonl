@@ -1,10 +1,8 @@
-{"type":"runStarted","data":{"payloadSchema":"acp","acpProtocolVersion":1,"engine":"v3"}}
-{"type":"sessionUpdate","data":{"sessionId":"s","update":{"sessionUpdate":"config_option_update","configOptions":[]}}}
-{"type":"sessionUpdate","data":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Reading the item "}}}}
-{"type":"sessionUpdate","data":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"first."}}}}
-{"type":"sessionUpdate","data":{"sessionId":"s","update":{"sessionUpdate":"tool_call","toolCallId":"t1","title":"List files","kind":"execute","rawInput":{"command":"ls docs/backlog"}}}}
-{"type":"sessionUpdate","data":{"sessionId":"s","update":{"sessionUpdate":"tool_call_update","toolCallId":"t1","status":"in_progress"}}}
-{"type":"sessionUpdate","data":{"sessionId":"s","update":{"sessionUpdate":"tool_call_update","toolCallId":"t1","status":"completed","title":"List files","content":[{"type":"content","content":{"type":"text","text":"Output:\n_template.md\n"}}]}}}
-{"type":"sessionUpdate","data":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"DONE"}}}}
-{"type":"metadata","data":{"sessionId":"s","meteringUsage":[{"value":0.25,"unit":"credit"}],"turnDurationMs":10}}
-{"type":"runFinished","data":{"sessionId":"s","status":"success","stopReason":"end_turn","finalText":"DONE"}}
+{"event":"init","conversation_id":"c1","init":{"cwd":".","tools":["run_command"],"permission_mode":"always-proceed"}}
+{"event":"step_update","step_update":{"conversation_id":"c1","step_index":0,"state":"DONE","step_type":"user_input"}}
+{"event":"step_update","step_update":{"conversation_id":"c1","step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"Reading the item "}}
+{"event":"step_update","step_update":{"conversation_id":"c1","step_index":1,"state":"DONE","step_type":"agent_response","text_delta":"first."}}
+{"event":"step_update","step_update":{"conversation_id":"c1","step_index":2,"state":"ACTIVE","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"ls docs/backlog"}}}}
+{"event":"step_update","step_update":{"conversation_id":"c1","step_index":2,"state":"DONE","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"ls docs/backlog"},"output":"Output:\n_template.md\n"}}}
+{"event":"step_update","step_update":{"conversation_id":"c1","step_index":3,"state":"DONE","step_type":"agent_response","text_delta":"DONE"}}
+{"event":"result","result":{"conversation_id":"c1","status":"SUCCESS","response":"DONE","duration_seconds":0.2,"num_turns":1,"usage":{"total_tokens":250}}}

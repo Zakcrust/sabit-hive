@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run Sabit Hive as a background service for the current user.
 #   Linux: a systemd user unit (sabit-hive.service).  macOS: a launchd agent (community.sabit.hive).
-# It is a user service on purpose: the agents run kiro-cli, which is logged in as you.
+# It is a user service on purpose: the agents run agy or kiro-cli, which is logged in as you.
 #
 #   scripts/hive-service.sh install     build, write the service, start it, start at login/boot
 #   scripts/hive-service.sh uninstall   stop it and remove the service (keeps the build and your settings)
@@ -9,10 +9,10 @@
 #   scripts/hive-service.sh run         what the service runs; also usable in the foreground
 #
 # Settings: ${XDG_CONFIG_HOME:-~/.config}/sabit-hive/env (KEY=VALUE lines, created on install):
-#   PATH       where kiro-cli, go, node, docker and make are found (copied from the installing shell)
+#   PATH       where agy/kiro-cli, go, node, docker and make are found (copied from the installing shell)
 #   HIVE_ADDR  listen address, default 127.0.0.1:7777
 #   HIVE_ARGS  extra flags, for example --no-run
-#   SWARM_TOKEN, SWARM_KIRO_BIN  as in the README
+#   SWARM_TOKEN, SWARM_RUNNER, SWARM_AGY_BIN, SWARM_KIRO_BIN, TELEGRAM_BOT_TOKEN, TELEGRAM_ALLOWED_CHAT_IDS  as in the README
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -41,7 +41,11 @@ write_env() {
       echo "# HIVE_ADDR=127.0.0.1:7777"
       echo "# HIVE_ARGS="
       echo "# SWARM_TOKEN="
+      echo "# SWARM_RUNNER=auto"
+      echo "# SWARM_AGY_BIN="
       echo "# SWARM_KIRO_BIN="
+      echo "# TELEGRAM_BOT_TOKEN="
+      echo "# TELEGRAM_ALLOWED_CHAT_IDS="
     } > "$ENVF" )
   echo "wrote $ENVF"
 }

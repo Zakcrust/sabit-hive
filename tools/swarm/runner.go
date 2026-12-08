@@ -8,6 +8,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -26,9 +28,83 @@ type RunResult struct {
 	Err     string
 }
 
-// Runner starts one headless kiro-cli process per run.
+// Runner starts one headless agent CLI process per run.
 type Runner interface {
 	Run(ctx context.Context, runID string, spec RunSpec, emit func(Event)) RunResult
+}
+
+// CLIStatus reports whether an agent CLI is usable.
+type CLIStatus struct {
+	OK      bool   `json:"ok"`
+	Runner  string `json:"runner,omitempty"`
+	Version string `json:"version"`
+	Message string `json:"message,omitempty"`
+}
+
+// AgyStatus reports whether the installed agy CLI can run the agents.
+type AgyStatus = CLIStatus
+
+// KiroStatus reports whether the installed kiro-cli can run the agents.
+type KiroStatus = CLIStatus
+
+// resolveRunnerKind picks "agy" or "kiro" from an explicit setting (flag or SWARM_RUNNER),
+// environment variables, PATH lookup, and available agent definitions under hiveRoot.
+func resolveRunnerKind(hiveRoot, explicit string) string {
+	v := strings.ToLower(strings.TrimSpace(explicit))
+	if v == "" {
+		v = strings.ToLower(strings.TrimSpace(os.Getenv("SWARM_RUNNER")))
+	}
+	if v == "agy" || v == "kiro" {
+		return v
+	}
+	if os.Getenv("SWARM_AGY_BIN") != "" {
+		return "agy"
+	}
+	if os.Getenv("SWARM_KIRO_BIN") != "" {
+		return "kiro"
+	}
+	if _, err := exec.LookPath("agy"); err == nil {
+		return "agy"
+	}
+	if _, err := exec.LookPath("kiro-cli"); err == nil {
+		return "kiro"
+	}
+	if _, err := os.Stat(filepath.Join(hiveRoot, ".agents", "agents")); err != nil {
+		if _, kerr := os.Stat(filepath.Join(hiveRoot, ".kiro", "agents")); kerr == nil {
+			return "kiro"
+		}
+	}
+	return "agy"
+}
+
+func newRunnerForKind(kind, root string) Runner {
+	if kind == "kiro" {
+		return newKiroRunner(root)
+	}
+	return newAgyRunner(root)
+}
+
+func checkCLIForKind(kind string) AgyStatus {
+	if kind == "kiro" {
+		return checkKiro(kiroBin())
+	}
+	return checkAgy(agyBin())
+}
+
+type AgyRunner struct {
+	Bin  string
+	Root string
+}
+
+func agyBin() string {
+	if bin := os.Getenv("SWARM_AGY_BIN"); bin != "" {
+		return bin
+	}
+	return "agy"
+}
+
+func newAgyRunner(root string) *AgyRunner {
+	return &AgyRunner{Bin: agyBin(), Root: root}
 }
 
 type KiroRunner struct {
@@ -47,44 +123,59 @@ func newKiroRunner(root string) *KiroRunner {
 	return &KiroRunner{Bin: kiroBin(), Root: root}
 }
 
-// KiroStatus says whether the installed kiro-cli can run the agents.
-type KiroStatus struct {
-	OK      bool   `json:"ok"`
-	Version string `json:"version"`
-	Message string `json:"message,omitempty"`
-}
-
-// checkKiro runs the binary's --version and chat --help. The runner needs the flags
-// --output-format and --trust-workspace, which older versions (2.x) do not have.
-func checkKiro(bin string) KiroStatus {
+func checkCLIFlags(runner, bin string, helpArgs []string, required []string, missingBinMsg, outdatedFmt string) AgyStatus {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	vb, _ := exec.CommandContext(ctx, bin, "--version").Output()
-	st := KiroStatus{Version: strings.TrimSpace(string(vb))}
-	help, err := exec.CommandContext(ctx, bin, "chat", "--help").CombinedOutput()
+	st := AgyStatus{Runner: runner, Version: strings.TrimSpace(string(vb))}
+	help, err := exec.CommandContext(ctx, bin, helpArgs...).CombinedOutput()
 	if err != nil && len(help) == 0 {
-		st.Message = fmt.Sprintf("cannot run %s: %v. Install Kiro CLI and log in with kiro-cli login", bin, err)
+		st.Message = fmt.Sprintf(missingBinMsg, bin, err)
 		return st
 	}
 	var missing []string
-	for _, f := range []string{"--output-format", "--trust-workspace"} {
+	for _, f := range required {
 		if !strings.Contains(string(help), f) {
 			missing = append(missing, f)
 		}
 	}
 	if len(missing) > 0 {
 		v := firstNonEmpty(st.Version, bin)
-		st.Message = fmt.Sprintf("%s does not support %s, which Sabit Hive needs (Kiro CLI 3.x). Update it with: kiro-cli update. Agents resume by themselves once it is updated", v, strings.Join(missing, " and "))
+		st.Message = fmt.Sprintf(outdatedFmt, v, strings.Join(missing, " and "))
 		return st
 	}
 	st.OK = true
 	return st
 }
 
-func (k *KiroRunner) Run(ctx context.Context, runID string, spec RunSpec, emit func(Event)) RunResult {
-	cmd := exec.CommandContext(ctx, k.Bin, "chat", "--agent", spec.Agent,
-		"--output-format", "stream-json", "--trust-workspace", spec.Task)
-	cmd.Dir = k.Root
+// checkAgy runs the binary's --version and --help to verify headless flags.
+func checkAgy(bin string) AgyStatus {
+	return checkCLIFlags(
+		"agy",
+		bin,
+		[]string{"--help"},
+		[]string{"--output-format", "--print"},
+		"cannot run %s: %v. Install Antigravity CLI (agy) and authenticate",
+		"%s does not support %s, which Sabit Hive needs. Update Antigravity CLI; agents resume by themselves once it is updated",
+	)
+}
+
+// checkKiro runs the binary's --version and chat --help. The runner needs the flags
+// --output-format and --trust-workspace, which older versions (2.x) do not have.
+func checkKiro(bin string) AgyStatus {
+	return checkCLIFlags(
+		"kiro",
+		bin,
+		[]string{"chat", "--help"},
+		[]string{"--output-format", "--trust-workspace"},
+		"cannot run %s: %v. Install Kiro CLI and log in with kiro-cli login",
+		"%s does not support %s, which Sabit Hive needs (Kiro CLI 3.x). Update it with: kiro-cli update. Agents resume by themselves once it is updated",
+	)
+}
+
+func runCLI(ctx context.Context, bin string, args []string, root, runID string, spec RunSpec, emit func(Event), parse func(io.Reader, Event, func(Event)) RunResult) RunResult {
+	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "NO_COLOR=1")
 	killTree(cmd)
 	stdout, err := cmd.StdoutPipe()
@@ -97,7 +188,7 @@ func (k *KiroRunner) Run(ctx context.Context, runID string, spec RunSpec, emit f
 		return RunResult{Err: err.Error()}
 	}
 	base := Event{Run: runID, Agent: spec.Agent, Item: spec.Item}
-	res := parseStream(stdout, base, emit)
+	res := parse(stdout, base, emit)
 	werr := cmd.Wait()
 	if ctx.Err() != nil {
 		res.OK = false
@@ -112,6 +203,16 @@ func (k *KiroRunner) Run(ctx context.Context, runID string, spec RunSpec, emit f
 		}
 	}
 	return res
+}
+
+func (a *AgyRunner) Run(ctx context.Context, runID string, spec RunSpec, emit func(Event)) RunResult {
+	args := []string{"-p", spec.Task, "--agent", spec.Agent, "--output-format", "stream-json", "--dangerously-skip-permissions"}
+	return runCLI(ctx, a.Bin, args, a.Root, runID, spec, emit, parseStream)
+}
+
+func (k *KiroRunner) Run(ctx context.Context, runID string, spec RunSpec, emit func(Event)) RunResult {
+	args := []string{"chat", "--agent", spec.Agent, "--output-format", "stream-json", "--trust-workspace", spec.Task}
+	return runCLI(ctx, k.Bin, args, k.Root, runID, spec, emit, parseKiroStream)
 }
 
 type limitedWriter struct {
@@ -141,12 +242,155 @@ func clip(s string, n int) string {
 	return s[:n] + "…"
 }
 
-type streamLine struct {
+type agyStreamLine struct {
+	Event      string          `json:"event"`
+	StepUpdate *agyStepUpdate  `json:"step_update,omitempty"`
+	Result     *agyResultEvent `json:"result,omitempty"`
+}
+
+type agyStepUpdate struct {
+	StepIndex int    `json:"step_index"`
+	State     string `json:"state"`
+	StepType  string `json:"step_type"`
+	ToolName  string `json:"tool_name"`
+	TextDelta string `json:"text_delta"`
+	ToolInfo  *struct {
+		Name       string         `json:"name"`
+		Parameters map[string]any `json:"parameters"`
+		Output     string         `json:"output"`
+		Error      *struct {
+			Type    string `json:"type"`
+			Message string `json:"message"`
+		} `json:"error"`
+	} `json:"tool_info,omitempty"`
+}
+
+type agyResultEvent struct {
+	Status   string `json:"status"`
+	Response string `json:"response"`
+	Error    string `json:"error"`
+	Usage    struct {
+		TotalTokens int `json:"total_tokens"`
+	} `json:"usage"`
+}
+
+func toolDetail(params map[string]any) string {
+	for _, k := range []string{"CommandLine", "command", "Path", "path", "TargetFile", "description"} {
+		if v, ok := params[k].(string); ok && v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// parseStream turns agy's stream-json NDJSON output into normalized events.
+func parseStream(r io.Reader, base Event, emit func(Event)) RunResult {
+	br := bufio.NewReaderSize(r, 1<<20)
+	var msg strings.Builder
+	var res RunResult
+	seenTool := map[int]bool{}
+	flush := func() {
+		if t := strings.TrimSpace(msg.String()); t != "" {
+			e := base
+			e.Kind, e.Text = "message", t
+			emit(e)
+		}
+		msg.Reset()
+	}
+	finished := false
+	for {
+		line, err := br.ReadBytes('\n')
+		if len(line) > 0 {
+			var sl agyStreamLine
+			if json.Unmarshal(line, &sl) == nil {
+				switch sl.Event {
+				case "step_update":
+					if sl.StepUpdate == nil {
+						break
+					}
+					up := sl.StepUpdate
+					switch up.StepType {
+					case "agent_response":
+						if up.TextDelta != "" {
+							msg.WriteString(up.TextDelta)
+						}
+					case "tool":
+						name := up.ToolName
+						var detail, out string
+						var errMsg string
+						if up.ToolInfo != nil {
+							name = firstNonEmpty(up.ToolInfo.Name, name)
+							detail = toolDetail(up.ToolInfo.Parameters)
+							out = up.ToolInfo.Output
+							if up.ToolInfo.Error != nil {
+								errMsg = up.ToolInfo.Error.Message
+							}
+						}
+						callID := strconv.Itoa(up.StepIndex)
+						if !seenTool[up.StepIndex] {
+							flush()
+							seenTool[up.StepIndex] = true
+							e := base
+							e.Kind, e.Text, e.Status = "tool", name, "tool"
+							e.Detail = clip(detail, 400)
+							e.From = callID
+							emit(e)
+						}
+						if up.State == "DONE" {
+							e := base
+							e.Kind, e.Text, e.From = "tool_result", name, callID
+							if errMsg != "" {
+								e.Status = "failed"
+								e.Detail = clip(errMsg, 1500)
+							} else {
+								e.Status = "completed"
+								e.Detail = clip(out, 1500)
+							}
+							emit(e)
+						}
+					}
+				case "result":
+					if sl.Result != nil {
+						flush()
+						res.Final = sl.Result.Response
+						res.OK = sl.Result.Status == "SUCCESS"
+						if !res.OK {
+							res.Err = firstNonEmpty(sl.Result.Error, "run finished with status "+sl.Result.Status)
+						}
+						if sl.Result.Usage.TotalTokens > 0 {
+							res.Credits = float64(sl.Result.Usage.TotalTokens) / 1000.0
+						}
+						finished = true
+					}
+				}
+			}
+		}
+		if err != nil {
+			break
+		}
+	}
+	flush()
+	if !finished && res.Err == "" {
+		res.Err = "stream ended without result"
+	}
+	return res
+}
+
+func firstNonEmpty(ss ...string) string {
+	for _, s := range ss {
+		if s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+type kiroStreamLine struct {
 	Type string          `json:"type"`
 	Data json.RawMessage `json:"data"`
 }
 
-type updateData struct {
+type kiroUpdateData struct {
 	Update struct {
 		Kind       string `json:"sessionUpdate"`
 		ToolCallID string `json:"toolCallId"`
@@ -162,19 +406,18 @@ type updateData struct {
 	} `json:"update"`
 }
 
-type metaData struct {
+type kiroMetaData struct {
 	Metering []struct {
 		Value float64 `json:"value"`
 	} `json:"meteringUsage"`
 }
 
-type finishData struct {
+type kiroFinishData struct {
 	Status    string `json:"status"`
 	FinalText string `json:"finalText"`
 }
 
-// toolText pulls text out of a tool_call_update content array.
-func toolText(raw json.RawMessage) string {
+func kiroToolText(raw json.RawMessage) string {
 	var arr []struct {
 		Content struct {
 			Text string `json:"text"`
@@ -190,9 +433,8 @@ func toolText(raw json.RawMessage) string {
 	return sb.String()
 }
 
-// parseStream turns kiro-cli's stream-json output into normalized events.
-// Noise (config, commands, session info, thoughts) is dropped.
-func parseStream(r io.Reader, base Event, emit func(Event)) RunResult {
+// parseKiroStream turns kiro-cli's stream-json output into normalized events.
+func parseKiroStream(r io.Reader, base Event, emit func(Event)) RunResult {
 	br := bufio.NewReaderSize(r, 1<<20)
 	var msg strings.Builder
 	var res RunResult
@@ -208,11 +450,11 @@ func parseStream(r io.Reader, base Event, emit func(Event)) RunResult {
 	for {
 		line, err := br.ReadBytes('\n')
 		if len(line) > 0 {
-			var sl streamLine
+			var sl kiroStreamLine
 			if json.Unmarshal(line, &sl) == nil {
 				switch sl.Type {
 				case "sessionUpdate":
-					var u updateData
+					var u kiroUpdateData
 					if json.Unmarshal(sl.Data, &u) != nil {
 						break
 					}
@@ -241,19 +483,19 @@ func parseStream(r io.Reader, base Event, emit func(Event)) RunResult {
 							e := base
 							e.Kind, e.Status, e.From = "tool_result", up.Status, up.ToolCallID
 							e.Text = up.Title
-							e.Detail = clip(toolText(up.Content), 1500)
+							e.Detail = clip(kiroToolText(up.Content), 1500)
 							emit(e)
 						}
 					}
 				case "metadata":
-					var m metaData
+					var m kiroMetaData
 					if json.Unmarshal(sl.Data, &m) == nil {
 						for _, v := range m.Metering {
 							res.Credits += v.Value
 						}
 					}
 				case "runFinished":
-					var f finishData
+					var f kiroFinishData
 					if json.Unmarshal(sl.Data, &f) == nil {
 						flush()
 						res.Final = f.FinalText
@@ -261,6 +503,16 @@ func parseStream(r io.Reader, base Event, emit func(Event)) RunResult {
 						if !res.OK {
 							res.Err = "run finished with status " + f.Status
 						}
+						finished = true
+					}
+				case "runError":
+					var re struct {
+						Message string `json:"message"`
+					}
+					if json.Unmarshal(sl.Data, &re) == nil && re.Message != "" {
+						flush()
+						res.OK = false
+						res.Err = re.Message
 						finished = true
 					}
 				}
@@ -275,13 +527,4 @@ func parseStream(r io.Reader, base Event, emit func(Event)) RunResult {
 		res.Err = "stream ended without runFinished"
 	}
 	return res
-}
-
-func firstNonEmpty(ss ...string) string {
-	for _, s := range ss {
-		if s != "" {
-			return s
-		}
-	}
-	return ""
 }

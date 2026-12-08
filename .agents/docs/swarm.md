@@ -1,6 +1,6 @@
 # Sabit Hive (the agent swarm)
 
-Nine Kiro agents in `.kiro/agents/`, one per role, run by a small scheduler (`tools/swarm`) that also serves a web monitor. The scheduler is plain Go with no model calls: it reads the backlog, starts the agent that owns the next step as its own `kiro-cli chat` process, and records everything that happens. The user gives goals and answers urgent escalations. Nothing else needs them. See `autonomy.md`.
+Nine agents (`.agents/agents/*/agent.md` for Antigravity `agy`, and `.kiro/agents/*.json` for Kiro `kiro-cli`), one per role, run by a small scheduler (`tools/swarm`) that also serves a web monitor and an optional Telegram bot. The scheduler is plain Go with no model calls: it reads the backlog, starts the agent that owns the next step as its own `agy -p` or `kiro-cli chat` process (configured via `SWARM_RUNNER=auto|agy|kiro` or `--runner`), and records everything that happens. The user gives goals and answers urgent escalations (via web monitor or Telegram). Nothing else needs them. See `autonomy.md`.
 
 ## Projects
 
@@ -53,9 +53,11 @@ Settings are in `swarm.config.json`: `autonomy` (`full` or `gated`), `maxAttempt
 The monitor is branded Sabit Hive. Identifiers keep the `swarm` name: agent ids, `tools/swarm/`, `swarm.config.json`, `.swarm/`.
 
 ```bash
-make hive            # agents + monitor at http://127.0.0.1:7777
-make hive-monitor    # monitor only, starts no agents
+make hive            # agents + monitor at http://127.0.0.1:7777 (+ Telegram bot if configured)
+make hive-monitor    # monitor only, starts no agents and no Telegram bot
 ```
+
+If `agy` or `kiro-cli` is not on `$PATH`, set `SWARM_AGY_BIN` or `SWARM_KIRO_BIN` in `.env` (and optionally `SWARM_RUNNER=auto|agy|kiro`, or `--runner`). Custom agent definitions in `.agents/agents/*/agent.md` (for `agy`) must declare `tools:` (`read_file`, `write_file`, `edit_file`, `run_command`) in YAML frontmatter, while `.kiro/agents/*.json` configures `kiro-cli`. For `swarm-ux` FigCraft MCP integration (`figcraft-cli` + `FigCraft.app`), see `figcraft.md`.
 
 - **Agents:** who is running what, and the last thing they said.
 - **Feed:** every message, tool call, tool result, handoff, question and answer, live. Filter by agent, item or run. Tool calls are off by default.
@@ -67,6 +69,16 @@ make hive-monitor    # monitor only, starts no agents
 Design direction and the antislop report are in `tools/swarm/DESIGN.md` and `tools/swarm/ANTISLOP-REPORT.md`.
 
 Security: it listens on loopback only. To expose it, set `SWARM_TOKEN` and `--addr 0.0.0.0:7777` (the server refuses a non-loopback address without a token), and put TLS in front. Every write needs an `X-Swarm` header and the Host header is checked on loopback. Agent output is shown as text only. Events are stored in `.swarm/events.jsonl` (not committed).
+
+## Telegram bot
+
+The Telegram adapter (`tools/swarm/telegram.go`) runs in-process as a goroutine inside `make hive` (not standalone, and disabled under `make hive-monitor`). It uses `net/http` long-polling and connects directly to `Manager` and each project's event `Hub`.
+
+Required `.env` variables:
+- `TELEGRAM_BOT_TOKEN`: bot token from `@BotFather`.
+- `TELEGRAM_ALLOWED_CHAT_IDS`: comma-separated allowed chat IDs (required for safety; supergroups use the `-100...` prefix).
+
+For groups, disable Group Privacy in `@BotFather` (`/setprivacy` → `Disable`) or make the bot an admin so plain-text messages can create goals without `/goal`. Commands: `/projects`, `/use`, `/newproject`, `/settopic`, `/topicinfo`, `/goal`, `/status`, `/reply`, `/retry`, `/pause`, `/resume`. Project deletion is currently available only in the web monitor (`Manager.Delete`).
 
 ## Handoff protocol
 
@@ -80,7 +92,7 @@ Security: it listens on loopback only. To expose it, set `SWARM_TOKEN` and `--ad
 
 - `swarm-qa` runs `make verify STRICT=1` itself. A developer's pasted output is not accepted.
 - `make trace-check` fails when a requirement is not linked to its mockups, `operationId`s and tests.
-- `make backlog` lists items. `make hive-test` tests the scheduler against a fake `kiro-cli` and uses no credits.
+- `make backlog` lists items. `make hive-test` tests the scheduler against fake `agy` and `kiro-cli` runners and uses no credits.
 
 ## Limits
 

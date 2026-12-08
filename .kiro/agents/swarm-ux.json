@@ -5,9 +5,10 @@
   "tools": [
     "read",
     "write",
-    "shell"
+    "shell",
+    "@figcraft"
   ],
-  "includeMcpJson": false,
+  "includeMcpJson": true,
   "resources": [
     "file://.agents/workflows/mockup.md",
     "file://DESIGN.md",
@@ -17,6 +18,7 @@
     "skill://.agents/skills/antislop-layoutmobile/SKILL.md",
     "skill://.agents/skills/antislop-copywriting/SKILL.md",
     "skill://.agents/skills/antislop-extended-ux/SKILL.md",
+    "skill://.agents/skills/impeccable/SKILL.md",
     "file://.agents/docs/autonomy.md"
   ],
   "permissions": {
