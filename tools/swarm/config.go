@@ -18,6 +18,9 @@ type Config struct {
 	MaxCredits        float64 `json:"maxCredits"`
 	PollSeconds       int     `json:"pollSeconds"`
 	RunTimeoutMinutes int     `json:"runTimeoutMinutes"`
+	// MockupReview holds every finished mockup batch for the user (E8) before the item leaves the
+	// mockup stage, in any autonomy mode. On by default; set false to let the PO approve mockups.
+	MockupReview bool `json:"mockupReview"`
 
 	// Hive-level only (ignored in a project's own swarm.config.json).
 	// ProjectsDir is where every project lives, one folder each. "~" is the home
@@ -28,7 +31,7 @@ type Config struct {
 }
 
 func defaultConfig() Config {
-	return Config{Autonomy: "full", MaxAttempts: 3, Parallel: 1, PollSeconds: 5, RunTimeoutMinutes: 45, ProjectsDir: "~/sabit-hive-project"}
+	return Config{Autonomy: "full", MaxAttempts: 3, Parallel: 1, PollSeconds: 5, RunTimeoutMinutes: 45, MockupReview: true, ProjectsDir: "~/sabit-hive-project"}
 }
 
 func loadConfig(root string) (Config, error) {

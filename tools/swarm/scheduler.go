@@ -15,6 +15,7 @@ import (
 const (
 	poAgent     = "swarm-po"
 	masterAgent = "swarm-master"
+	uxAgent     = "swarm-ux"
 )
 
 type Action struct {
@@ -33,6 +34,9 @@ func decide(it Item, cfg Config, roles map[string]bool) Action {
 	case "escalated":
 		return Action{Kind: "wait"}
 	case "needs-review":
+		if cfg.MockupReview && it.Stage == "mockup" {
+			return Action{Kind: "escalate", Reason: mockupReviewReason(it)}
+		}
 		if cfg.Autonomy == "gated" {
 			return Action{Kind: "escalate", Reason: "approval required (autonomy: gated)"}
 		}
@@ -65,6 +69,10 @@ func buildTask(it Item, a Action, cfg Config) string {
 	case "work":
 		fmt.Fprintf(&sb, "Do your role's work for stage %q as your workflow describes. Finish with a handoff row and update stage, owner and status on the item. If an approval is needed from the product owner, set status needs-review.\n", it.Stage)
 	case "route":
+		if isMockupReviewReply(it) {
+			sb.WriteString("The user reviewed the mockup batch (escalation E8). Their reply in the newest handoff row is authoritative. If it approves: set `Status: approved` in the notes.md of every MK id in that row, run `make mockups-index`, record the approval in docs/decisions/ if the reply contains a design decision, then advance stage to the next stage after mockup, set owner to the role that stage needs, status ready. If it asks for changes: copy the requested changes verbatim into the Next column of a new handoff row to swarm-ux, set stage mockup, owner swarm-ux, status ready. If the reply is mixed, approve only what it approves and send the rest back. Do not approve anything the user did not approve.\n")
+			break
+		}
 		sb.WriteString("You are triaging this item as product owner. Answer or route every open Questions row (write the answer in the row, set State to answered, then set status ready and owner to the asker or the right role). A user reply in the handoff log is authoritative. If it cannot be resolved by an expert decision, escalate with the reason code.\n")
 	case "execute":
 		sb.WriteString("You are executing the user's reply to an escalation. The newest handoff row from `user` is the instruction; the row's summary holds the escalation it answers. Carry out exactly what the reply authorises, nothing more. If it asks for nothing to be run, change nothing. Record what you ran and the result in a handoff row to swarm-po and set owner swarm-po, status ready. If you cannot do it, or the reply is ambiguous or does not match the escalation, set status escalated with a new E-code and stop.\n")
@@ -203,6 +211,12 @@ func (s *Sched) Tick(ctx context.Context) {
 	for _, it := range items {
 		if bad[it.Path] {
 			continue
+		}
+		if s.Cfg.MockupReview && it.Status == "needs-review" && it.Stage == "mockup" && s.Roles[uxAgent] {
+			if issues := researchIssues(s.Root); len(issues) > 0 {
+				s.bounceNoResearch(it, issues)
+				continue
+			}
 		}
 		a := decide(it, s.Cfg, s.Roles)
 		switch a.Kind {
@@ -494,7 +508,7 @@ func (s *Sched) Answer(id, text string) error {
 			return err
 		}
 		next := poAgent
-		if s.Roles[masterAgent] {
+		if s.Roles[masterAgent] && !strings.HasPrefix(it.Escalation, "E8") {
 			next = masterAgent
 		}
 		summary := "Answered escalation"

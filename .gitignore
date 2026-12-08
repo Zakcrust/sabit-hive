@@ -25,3 +25,6 @@ tools/swarm/bin/
 
 # pm2 releases
 dist/
+
+# per-project MCP config with absolute paths (make figcraft-setup)
+.kiro/settings/

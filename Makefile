@@ -16,7 +16,7 @@ REL := dist/releases/$(TAG)
 PM2_NAME ?= $(notdir $(CURDIR))
 export PM2_NAME WITH_WEB
 
-.PHONY: prod-build prod-migrate prod-up prod-down prod-logs prod-ps help init setup dev dev-api dev-web db-up db-down migrate-up migrate-down migrate-new gen db-ddl db-ddl-check \
+.PHONY: figcraft-setup prod-build prod-migrate prod-up prod-down prod-logs prod-ps help init setup dev dev-api dev-web db-up db-down migrate-up migrate-down migrate-new gen db-ddl db-ddl-check \
         lint lint-api lint-web test test-api test-web docs-lint docs-serve mockups-index skills-update trace-check backlog hive hive-monitor hive-test hive-install hive-uninstall hive-start hive-stop hive-restart hive-status hive-logs verify
 
 help: ## List targets
@@ -26,6 +26,8 @@ init: ## Rename project: make init NAME=myapp
 	@test -n "$(NAME)" || (echo "usage: make init NAME=myapp"; exit 1)
 	grep -rl --exclude-dir={node_modules,.git,.svelte-kit} -e 'example.com/app' -e '<PROJECT>' . | xargs sed -i 's#example.com/app#example.com/$(NAME)#g; s#<PROJECT>#$(NAME)#g'
 
+figcraft-setup: ## Register headless FigCraft for this project (STRICT=1 fails when figcraft-cli is missing)
+	./scripts/figcraft-setup.sh
 setup: ## Install deps, tools, git hooks
 	cd backend && go mod download
 	cd frontend && npm ci
@@ -35,6 +37,7 @@ setup: ## Install deps, tools, git hooks
 	@golangci-lint --version 2>/dev/null | grep -q '$(GOLANGCI_VERSION)' || go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_VERSION)
 	@test -f .env || cp .env.example .env
 	git config core.hooksPath .githooks
+	@./scripts/figcraft-setup.sh
 
 dev: ## API on PORT + web on WEB_PORT (defaults 8080 and 5173)
 	$(MAKE) -j2 dev-api dev-web

@@ -36,12 +36,13 @@ Set `status: escalated` and `escalation: "E<n>: the one decision needed, with yo
 | E5 | Same item, three runs in a row without progress. Raised by the runner. |
 | E6 | The credit budget is reached. Raised by the runner, which pauses. |
 | E7 | The environment is broken: toolchain, Docker, database, network, or changes in the repo nobody on the team made. |
+| E8 | Mockup review. Every finished mockup batch waits for the user before the item leaves the `mockup` stage, in every autonomy mode. Raised by the scheduler (`mockupReview` in `swarm.config.json`, default on). The reply is an approval or a list of changes. |
 
-Anything else is not urgent. Pick the expert answer, record it, continue. Do not escalate for taste, naming, scope trims inside a goal, library choices inside the stack, or because a decision feels weighty.
+Anything else is not urgent. Pick the expert answer, record it, continue. Do not escalate for taste, naming, scope trims inside a goal, library choices inside the stack, or because a decision feels weighty. The one standing exception is E8: the user sees every finished mockup batch.
 
 ## Reaching the user
 
-The monitor shows escalations as a banner with a reply box. A reply is written to the item's handoff log as the user's answer, with the escalation it answers in the row summary. `swarm-master` carries it out: it runs what the reply authorises (a deploy, a migration, a database restart), writes a credential only to the git-ignored `.env*` files, records the result, and hands the item to `swarm-po`, which continues the item. A reply that is only a decision changes nothing and passes straight through. If the reply is ambiguous or does not match the escalation, `swarm-master` escalates again instead of acting. Without `.kiro/agents/swarm-master.json`, replies go to `swarm-po` directly. The user can also add goals there, pause the swarm, and read `docs/decisions/`.
+The monitor shows escalations as a banner with a reply box. A reply is written to the item's handoff log as the user's answer, with the escalation it answers in the row summary. `swarm-master` carries it out: it runs what the reply authorises (a deploy, a migration, a database restart), writes a credential only to the git-ignored `.env*` files, records the result, and hands the item to `swarm-po`, which continues the item. A reply that is only a decision changes nothing and passes straight through. If the reply is ambiguous or does not match the escalation, `swarm-master` escalates again instead of acting. Without `.kiro/agents/swarm-master.json`, replies go to `swarm-po` directly. An E8 reply always goes to `swarm-po`: approval advances the stage, a list of changes sends the item back to `swarm-ux`. The user can also add goals there, pause the swarm, and read `docs/decisions/`.
 
 ## Changing the mode
 

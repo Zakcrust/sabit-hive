@@ -119,6 +119,9 @@ By default (`"autonomy": "full"`) you are not asked for approvals. Agents decide
 | E5 | Three runs in a row on one item with no progress (raised by the scheduler) |
 | E6 | The credit budget is reached (the scheduler pauses) |
 | E7 | The environment is broken: toolchain, Docker, database, network |
+| E8 | Mockup review: every finished mockup batch waits for you before the item leaves the mockup stage, in any autonomy mode (`"mockupReview": false` turns it off) |
+
+An E8 banner has **Open mockups** (the gallery in the Docs tab), **Approve**, and a box for the changes you want; the button becomes **Request changes** when you type. An E8 reply goes to `swarm-po`, which releases the item to the next stage or sends it back to `swarm-ux`.
 
 Reply in the banner. Your reply is written to the item's handoff log and `swarm-master` carries it out (deploy, migration, environment fix, applying a credential), then `swarm-po` continues the item. Set `"autonomy": "gated"` to make every approval wait for you, which suits a first run. Full rules: `.agents/docs/autonomy.md`.
 
@@ -129,6 +132,7 @@ Reply in the banner. Your reply is written to the item's handoff log and `swarm-
 | Field | Default | Meaning |
 |---|---|---|
 | `autonomy` | `full` | `full`: the PO approves for you. `gated`: every approval waits for you |
+| `mockupReview` | `true` | Hold every finished mockup batch for your review (E8). `swarm-ux` must first write sourced design research; the scheduler returns a batch without it |
 | `maxAttempts` | `3` | Runs without progress before an item escalates (E5) |
 | `parallel` | `1` | Runs at once. Above 1, different items share one working tree and git operations can collide |
 | `maxCredits` | `0` | Credit cap for the session. `0` means no cap. At the cap the swarm pauses (E6) |
@@ -153,7 +157,7 @@ The Telegram adapter (`tools/swarm/telegram.go`) runs in-process inside `make hi
 
 ## FigCraft integration
 
-`swarm-ux` can connect to [FigCraft](https://github.com/storytold/figcraft) (`FigCraft.app` 0.20.0+ via `figcraft-cli mcp`) on both `agy` and `kiro-cli` to author designs live, save `docs/design/design.figcraft`, and export full-page `preview.png` renders into `docs/design/mockups/MK-###-slug/` (shown in `INDEX.md` and the monitor's **Docs → Mockup gallery**). See [.agents/docs/figcraft.md](.agents/docs/figcraft.md) for setup and folder-root alignment.
+`swarm-ux` can connect to [FigCraft](https://github.com/storytold/figcraft) (`FigCraft.app` 0.20.0+ via `figcraft-cli mcp`) on both `agy` and `kiro-cli` to author designs live, save `docs/design/design.figcraft`, and export full-page `preview.png` renders into `docs/design/mockups/MK-###-slug/` (shown in `INDEX.md` and the monitor's **Docs → Mockup gallery**). On a server with no screen it runs headless (`figcraft-cli mcp --headless`): `make figcraft-setup` registers it per project with `docs/design/` as the only folder it can read or write. See [.agents/docs/figcraft.md](.agents/docs/figcraft.md) for setup and folder-root alignment.
 
 ## Working with the backlog
 
@@ -192,7 +196,7 @@ Goals you submit land in `docs/backlog/goals/`. Agents ask each other questions 
 .agents/agents/           the nine Antigravity agents (`agent.md`) and their prompts
 .kiro/agents/             the nine Kiro agents (v3 JSON) and their prompts
 .agents/docs/swarm.md     roles, lifecycle, protocol
-.agents/docs/autonomy.md  who approves, escalation codes E1-E7
+.agents/docs/autonomy.md  who approves, escalation codes E1-E8
 .agents/workflows/05-user-docs.md   the post-UAT documentation workflow
 docs/backlog/             template for a project's items (a project's own live in ~/sabit-hive-project/<name>)
 docs/decisions/           decisions and assumptions the team made for you

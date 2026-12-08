@@ -11,6 +11,9 @@ Produces approved, referenceable UI mockups. It runs on its own, before or besid
 ### 0. Mode
 Ask the user once: antislop **During** (guide while building) or **After** (audit). Default to During.
 
+### 1a. Research (required, before `DESIGN.md` and any mockup)
+Run `.agents/workflows/design-research.md`. It produces `docs/design/research/design-research.md` (project) and `feature-<REQ-###>.md` (this batch). Deep, sourced analysis of product direction, audience, brand, references, taste and feel, theme options and the decision comes first. Mockups drawn without it are rejected: the scheduler returns the item to `swarm-ux` if the project research file is missing a required section.
+
 ### 1. Direction (`DESIGN.md`)
 If `DESIGN.md` is missing or its first line is `<!-- STATUS: TEMPLATE -->`, this is a project start: stop and run the interview below. Never fill it in from guesses, and never proceed to mockups without it. Ask the user for: product in one sentence, audience, tone words (3), references they like, hard constraints (brand colors, fonts, logo). If they have none, propose two directions and let them pick; never choose silently.
 `DESIGN.md` sections: Purpose, Audience, Tone, Color roles (token name → value → use), Typography (roles, scale, fonts), Spacing and radius scale, Elevation, Motion rules, Iconography, Imagery, Component notes, Do/Don't. Values appear here once and become CSS custom properties later.
@@ -54,13 +57,16 @@ Rules:
 Run the antislop Delivery Gate and the `antislop-extended-ux` supplement on each mockup and include both PASS/FAIL reports at the bottom of `notes.md`. Fix every FAIL. Check at 360 and 1280 px.
 
 ### 5. Approval
-Show the user the mockups (path, screenshots). On "approved", set `Status: approved` in `notes.md` and run `make mockups-index`. If the user asks for changes, edit in place; if a change alters an approved mockup's meaning, bump to `MK-###` revision `r2` in `notes.md`, do not silently overwrite.
+Run the self-critique from `design-research.md`, then hand over with `status: needs-review`. In the swarm, the scheduler escalates every finished mockup batch to the user as **E8** before any later stage starts, regardless of autonomy mode. The user reviews in the monitor and replies. On "approved", set `Status: approved` in `notes.md` and run `make mockups-index`. If the user asks for changes, edit in place; if a change alters an approved mockup's meaning, bump to `MK-###` revision `r2` in `notes.md`, do not silently overwrite.
 
 ### 6. Hand-off
 Link the IDs in the requirement (`Mockups:` field). The frontend workflow reads `index.html`, `notes.md` and the tokens.
 
 ## Done when
-- [ ] `DESIGN.md` exists
+- [ ] `docs/design/research/design-research.md` and the batch's `feature-<REQ-###>.md` exist with every required section
+- [ ] `DESIGN.md` exists and cites the research
 - [ ] Every screen and state in the inventory has an approved `MK-###`
 - [ ] Each `notes.md` has a Delivery Gate = PASS
 - [ ] `INDEX.md` regenerated
+- [ ] Each `notes.md` has a Critique section
+- [ ] The user approved the batch (E8 reply)

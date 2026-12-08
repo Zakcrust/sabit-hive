@@ -106,3 +106,9 @@ Every scheduler tick validates `docs/backlog/BL-*.md` and `docs/decisions/DEC-*.
 - A backlog file needs a closed `---` front matter block with `id` (starts with the file's `BL-###`), `stage` (one of the eight), `status` (`ready`, `in-progress`, `blocked`, `needs-review`, `escalated`, `done`) and `owner` (unless done); `escalated` needs `escalation`. A decision needs `id`, `title`, `by`, `date`.
 - An invalid file is never routed. The monitor shows it as an alert with the reasons, and `swarm-po` gets a `repair` run limited to the front matter, at most twice per file. After that the alert stays until someone fixes the file.
 - Attachments to an item (for example `BL-008-frontend-report.md`) are backlog files too: give them `id: BL-###-report`, `stage: done`, `owner: swarm-po`, `status: done`.
+
+## Design research and mockup review
+- `swarm-ux` writes `docs/design/research/design-research.md` before any mockup (`.agents/workflows/design-research.md`): product direction, audience, brand, references, taste and feel, theme options, decision, principles, assumptions. It uses `web_search` and `web_fetch` and cites sources.
+- When a mockup batch reaches `status: needs-review` at stage `mockup`, the scheduler first checks that file for every required section, at least 3000 characters, and at least one URL. If it fails, the item goes back to `swarm-ux` with a handoff row saying what is missing.
+- If it passes, the scheduler escalates the batch as E8 in every autonomy mode (`mockupReview`, default true). The reply goes to `swarm-po`: approval flips the mockups to approved and advances the stage; changes go to `swarm-ux` in the handoff row. No `api` or `build` work starts before then.
+

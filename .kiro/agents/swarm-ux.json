@@ -6,11 +6,14 @@
     "read",
     "write",
     "shell",
-    "@figcraft"
+    "@figcraft",
+    "web_fetch",
+    "web_search"
   ],
   "includeMcpJson": true,
   "resources": [
     "file://.agents/workflows/mockup.md",
+    "file://.agents/workflows/design-research.md",
     "file://DESIGN.md",
     "skill://.agents/skills/antislop/SKILL.md",
     "skill://.agents/skills/antislop-ui/SKILL.md",
@@ -84,6 +87,14 @@
           "sudo *"
         ],
         "effect": "deny"
+      },
+      {
+        "capability": "web_fetch",
+        "effect": "allow"
+      },
+      {
+        "capability": "web_search",
+        "effect": "allow"
       }
     ]
   },

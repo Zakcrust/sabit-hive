@@ -276,14 +276,21 @@ function renderAlerts() {
   for (const it of state.items.filter((i) => i.status === "escalated")) {
     const ta = h("textarea", { rows: 3, id: `reply-${it.id}` });
     const err = h("div", { class: "err", role: "alert" });
+    const review = (it.escalation || "").startsWith("E8");
+    const approve = h("button", { type: "button", class: "primary", onclick: () => send(ta.value.trim() ? "Changes requested: " + ta.value.trim() : "Approved. Release to the next stage.") }, "Approve");
+    ta.addEventListener("input", () => { approve.textContent = ta.value.trim() ? "Request changes" : "Approve"; });
+    const send = async (text) => {
+      try { await post(api(`/escalations/${encodeURIComponent(it.id)}/answer`), { text }); refreshState(); }
+      catch (e) { err.textContent = e.message; }
+    };
     out.push(h("div", { class: "alert", role: "alert", "data-key": it.id },
       h("strong", {}, `${it.id} ${it.title}`),
       it.escalation || "No reason recorded.",
-      h("label", { for: ta.id }, "Reply"), ta, err,
-      h("div", { class: "row" }, h("button", { type: "button", class: "primary", onclick: async () => {
-        try { await post(api(`/escalations/${encodeURIComponent(it.id)}/answer`), { text: ta.value }); refreshState(); }
-        catch (e) { err.textContent = e.message; }
-      } }, "Send reply"))));
+      h("label", { for: ta.id }, review ? "Changes you want (leave empty to approve)" : "Reply"), ta, err,
+      h("div", { class: "row" },
+        review ? h("button", { type: "button", onclick: () => { showTab("docs"); showDoc("view:gallery"); } }, "Open mockups") : null,
+        review ? approve : null,
+        review ? null : h("button", { type: "button", class: "primary", onclick: () => send(ta.value) }, "Send reply"))));
   }
   // Rebuild only when the set of alerts changes, so typed text survives a refresh.
   const sig = out.map((n) => n.dataset.key || n.textContent).join("|");

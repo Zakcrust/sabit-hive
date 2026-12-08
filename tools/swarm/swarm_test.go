@@ -1093,3 +1093,86 @@ func TestInvalidItemIsRepairedNotRouted(t *testing.T) {
 		t.Fatalf("state must list the problems: %s", w.Body.String())
 	}
 }
+
+func TestMockupReviewEscalatesInEveryAutonomyMode(t *testing.T) {
+	roles := map[string]bool{"swarm-po": true, "swarm-ux": true}
+	it := Item{Status: "needs-review", Stage: "mockup", Owner: "swarm-po",
+		Handoffs: []Row{{"2026-01-01", "swarm-ux", "swarm-po", "MK-040 and MK-041 done, research linked", "review"}}}
+	for _, mode := range []string{"full", "gated"} {
+		cfg := Config{Autonomy: mode, MockupReview: true}
+		a := decide(it, cfg, roles)
+		if a.Kind != "escalate" || !strings.HasPrefix(a.Reason, "E8:") || !strings.Contains(a.Reason, "MK-040, MK-041") {
+			t.Fatalf("%s: %+v", mode, a)
+		}
+	}
+	if a := decide(it, Config{Autonomy: "full", MockupReview: false}, roles); a.Kind != "run" || a.Mode != "approve" {
+		t.Fatalf("with the review off the PO approves: %+v", a)
+	}
+	other := it
+	other.Stage = "api"
+	if a := decide(other, Config{Autonomy: "full", MockupReview: true}, roles); a.Kind != "run" {
+		t.Fatalf("only the mockup stage is held: %+v", a)
+	}
+}
+
+func TestResearchValidation(t *testing.T) {
+	var sb strings.Builder
+	for _, h := range researchHeadings {
+		sb.WriteString("## " + h + "\n" + strings.Repeat("evidence from https://example.org read 2026-01-01. ", 12) + "\n\n")
+	}
+	if got := validateResearch(sb.String()); len(got) != 0 {
+		t.Fatalf("complete research flagged: %v", got)
+	}
+	thin := "## Product direction\nshort https://x.org\n"
+	got := strings.Join(validateResearch(thin), "; ")
+	for _, want := range []string{"missing section: ## Audience", "missing section: ## Theme options", "too thin"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("want %q in %q", want, got)
+		}
+	}
+	if got := strings.Join(validateResearch(strings.ReplaceAll(sb.String(), "https://", "")), "; "); !strings.Contains(got, "no sources") {
+		t.Errorf("sources not required: %q", got)
+	}
+}
+
+func TestMockupBatchWithoutResearchGoesBackToUX(t *testing.T) {
+	root := repo(t)
+	cfg := defaultConfig()
+	s := startSched(t, root, cfg, "happy")
+	s.Roles["swarm-ux"] = true
+	dir := filepath.Join(root, "docs", "backlog")
+	os.MkdirAll(dir, 0o755)
+	p := filepath.Join(dir, "BL-950-screens.md")
+	os.WriteFile(p, []byte("---\nid: BL-950\ntitle: Screens\nstage: mockup\nowner: swarm-po\nstatus: needs-review\n---\n\n## Handoff log\n| Date | From | To | Done | Next agent must know |\n|---|---|---|---|---|\n| 2026-01-01 | swarm-ux | swarm-po | MK-050 done | review |\n"), 0o644)
+	s.Tick(context.Background())
+	s.wg.Wait()
+	b, _ := os.ReadFile(p)
+	fm := frontMatter(string(b))
+	if fm["status"] != "ready" || fm["owner"] != "swarm-ux" || !strings.Contains(string(b), "design research is not complete") {
+		t.Fatalf("batch must return to swarm-ux: %v\n%s", fm, b)
+	}
+}
+
+func TestE8ReplyGoesToPOAndRoutesAsReview(t *testing.T) {
+	root := repo(t)
+	s := startSched(t, root, defaultConfig(), "happy")
+	s.Roles["swarm-master"] = true
+	dir := filepath.Join(root, "docs", "backlog")
+	os.MkdirAll(dir, 0o755)
+	p := filepath.Join(dir, "BL-951-screens.md")
+	os.WriteFile(p, []byte("---\nid: BL-951\ntitle: Screens\nstage: mockup\nowner: swarm-po\nstatus: escalated\nescalation: \"E8: Mockup review. MK-060 ready\"\n---\n\n## Handoff log\n| Date | From | To | Done | Next agent must know |\n|---|---|---|---|---|\n"), 0o644)
+	if err := s.Answer("BL-951", "Approved."); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(p)
+	if fm := frontMatter(string(b)); fm["owner"] != "swarm-po" || fm["status"] != "ready" {
+		t.Fatalf("E8 reply must go to the PO even when swarm-master exists: %v", fm)
+	}
+	it, _ := readItem(root, "docs/backlog/BL-951-screens.md")
+	if !isMockupReviewReply(it) {
+		t.Fatalf("reply not recognised: %v", it.Handoffs)
+	}
+	if task := buildTask(it, decide(it, defaultConfig(), s.Roles), defaultConfig()); !strings.Contains(task, "escalation E8") {
+		t.Fatalf("PO task lacks the E8 instructions: %s", task)
+	}
+}
