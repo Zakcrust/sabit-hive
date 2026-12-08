@@ -82,7 +82,22 @@
           "diff *",
           "sed -n *",
           "curl *",
-          "pg_isready*"
+          "pg_isready*",
+          "find *",
+          "git ls-files*",
+          "git branch --show-current",
+          "git rev-parse*",
+          "which *",
+          "pwd",
+          "date *",
+          "echo *",
+          "cut *",
+          "sort *",
+          "uniq *",
+          "tr *",
+          "sha256sum *",
+          "md5sum *",
+          "sleep *"
         ],
         "effect": "allow"
       },
@@ -99,7 +114,14 @@
           "docker volume rm*",
           "docker volume prune*",
           "docker compose down -v*",
-          "docker compose down --volumes*"
+          "docker compose down --volumes*",
+          "find * -delete*",
+          "find * -exec*",
+          "find * -execdir*",
+          "find * -ok*",
+          "find * -fprint*",
+          "sort * -o *",
+          "sort -o *"
         ],
         "effect": "deny"
       }

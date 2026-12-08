@@ -16,7 +16,7 @@ REL := dist/releases/$(TAG)
 PM2_NAME ?= $(notdir $(CURDIR))
 export PM2_NAME WITH_WEB
 
-.PHONY: figcraft-setup prod-build prod-migrate prod-up prod-down prod-logs prod-ps help init setup dev dev-api dev-web db-up db-down migrate-up migrate-down migrate-new gen db-ddl db-ddl-check \
+.PHONY: test-shots test-e2e figcraft-setup prod-build prod-migrate prod-up prod-down prod-logs prod-ps help init setup dev dev-api dev-web db-up db-down migrate-up migrate-down migrate-new gen db-ddl db-ddl-check \
         lint lint-api lint-web test test-api test-web docs-lint docs-serve mockups-index skills-update trace-check backlog hive hive-monitor hive-test hive-install hive-uninstall hive-start hive-stop hive-restart hive-status hive-logs verify
 
 help: ## List targets
@@ -77,6 +77,10 @@ test-api:
 	cd backend && go test -race ./...
 test-web:
 	cd frontend && npm run test:unit -- --run
+test-shots: ## Playwright screenshot specs (SHOTS=1), writes docs/design/screenshots
+	cd frontend && SHOTS=1 npm run test:e2e -- screenshots
+test-e2e: ## Playwright end-to-end tests (E2E=name filters; PW_CHROMIUM_PATH in .env for hosts Playwright does not support)
+	cd frontend && npm run test:e2e -- $(E2E)
 
 docs-lint: ## Lint OpenAPI with Spectral
 	npx --yes $(SPECTRAL) lint docs/api/openapi.yaml --ruleset docs/api/.spectral.yaml --fail-severity=warn

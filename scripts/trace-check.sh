@@ -75,7 +75,7 @@ for f in "$REQ_DIR"/REQ-[0-9]*.md; do
 
   api=$(section "$f" "API" | grep -oE '`[A-Za-z][A-Za-z0-9]*`' | tr -d '`' | sort -u)
   if [ -z "$api" ]; then
-    err "$id: API section lists no operationId"
+    section "$f" "API" | grep -qiE '\bnone\b|waived' || err "$id: API section lists no operationId and has no 'none' note"
   else
     for op in $api; do
       owner=$(echo "$ops" | awk -v o="$op" '$1==o {print $2}')

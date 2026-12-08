@@ -75,7 +75,21 @@
           "sed -n *",
           "python3 .agents/skills/antislop-human/contrast-check.py *",
           "mkdir -p docs/design/*",
-          "date *"
+          "date *",
+          "find *",
+          "git ls-files*",
+          "git branch --show-current",
+          "git rev-parse*",
+          "which *",
+          "pwd",
+          "echo *",
+          "cut *",
+          "sort *",
+          "uniq *",
+          "tr *",
+          "sha256sum *",
+          "md5sum *",
+          "sleep *"
         ],
         "effect": "allow"
       },
@@ -87,7 +101,14 @@
           "git push -f*",
           "git reset --hard*",
           "git clean*",
-          "sudo *"
+          "sudo *",
+          "find * -delete*",
+          "find * -exec*",
+          "find * -execdir*",
+          "find * -ok*",
+          "find * -fprint*",
+          "sort * -o *",
+          "sort -o *"
         ],
         "effect": "deny"
       },

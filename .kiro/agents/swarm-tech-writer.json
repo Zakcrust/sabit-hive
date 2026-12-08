@@ -68,7 +68,24 @@
           "rg *",
           "wc *",
           "diff *",
-          "sed -n *"
+          "sed -n *",
+          "find *",
+          "git ls-files*",
+          "git branch --show-current",
+          "git rev-parse*",
+          "which *",
+          "pwd",
+          "date *",
+          "echo *",
+          "cut *",
+          "sort *",
+          "uniq *",
+          "tr *",
+          "sha256sum *",
+          "md5sum *",
+          "sleep *",
+          "cp docs/design/screenshots/* docs/user/assets/*",
+          "mkdir -p docs/user/*"
         ],
         "effect": "allow"
       },
@@ -80,7 +97,14 @@
           "git push -f*",
           "git reset --hard*",
           "git clean*",
-          "sudo *"
+          "sudo *",
+          "find * -delete*",
+          "find * -exec*",
+          "find * -execdir*",
+          "find * -ok*",
+          "find * -fprint*",
+          "sort * -o *",
+          "sort -o *"
         ],
         "effect": "deny"
       }

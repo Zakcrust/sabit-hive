@@ -76,7 +76,29 @@
           "git switch*",
           "git checkout -b*",
           "git worktree*",
-          "git stash*"
+          "git stash*",
+          "find *",
+          "git ls-files*",
+          "git branch --show-current",
+          "git rev-parse*",
+          "which *",
+          "pwd",
+          "date *",
+          "echo *",
+          "cut *",
+          "sort *",
+          "uniq *",
+          "tr *",
+          "sha256sum *",
+          "md5sum *",
+          "sleep *",
+          "docker ps*",
+          "docker compose ps*",
+          "docker compose logs*",
+          "./scripts/db.sh running",
+          "sqlc version",
+          "goose -version",
+          "golangci-lint --version"
         ],
         "effect": "allow"
       },
@@ -88,7 +110,14 @@
           "git push -f*",
           "git reset --hard*",
           "git clean*",
-          "sudo *"
+          "sudo *",
+          "find * -delete*",
+          "find * -exec*",
+          "find * -execdir*",
+          "find * -ok*",
+          "find * -fprint*",
+          "sort * -o *",
+          "sort -o *"
         ],
         "effect": "deny"
       }
