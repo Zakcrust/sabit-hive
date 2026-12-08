@@ -1176,3 +1176,30 @@ func TestE8ReplyGoesToPOAndRoutesAsReview(t *testing.T) {
 		t.Fatalf("PO task lacks the E8 instructions: %s", task)
 	}
 }
+
+func TestBlockedByHoldsMockupAndLaterStages(t *testing.T) {
+	design := Item{ID: "BL-016", Stage: "mockup", Status: "ready"}
+	spec := Item{ID: "BL-018", Stage: "spec", BlockedBy: []string{"BL-016"}}
+	mock := Item{ID: "BL-017", Stage: "mockup", BlockedBy: []string{"BL-016"}}
+	all := []Item{design, spec, mock}
+	if blockersOpen(spec, all) {
+		t.Error("spec work is never held")
+	}
+	if !blockersOpen(mock, all) {
+		t.Error("mockup work waits while the blocker is still in the mockup stage")
+	}
+	all[0].Stage = "api"
+	if blockersOpen(mock, all) {
+		t.Error("released once the blocker's mockups were approved")
+	}
+	all[0].Stage, all[0].Status = "mockup", "done"
+	if blockersOpen(mock, all) {
+		t.Error("released when the blocker is done")
+	}
+	if blockersOpen(Item{ID: "BL-030", Stage: "build", BlockedBy: []string{"BL-999"}}, all) {
+		t.Error("a missing blocker holds nothing back")
+	}
+	if got := parseItem("x.md", []byte("---\nid: BL-017\nblocked_by: [BL-016, BL-015]\n---\n")).BlockedBy; len(got) != 2 {
+		t.Errorf("blocked_by parse: %v", got)
+	}
+}

@@ -223,6 +223,9 @@ func (s *Sched) Tick(ctx context.Context) {
 		case "escalate":
 			s.escalate(it, a.Reason)
 		case "run":
+			if blockersOpen(it, items) {
+				continue
+			}
 			s.mu.Lock()
 			ok := !s.inflight[it.ID] && s.capacity() && !s.paused
 			if ok {

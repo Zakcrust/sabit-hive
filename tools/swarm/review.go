@@ -108,3 +108,32 @@ func (s *Sched) bounceNoResearch(it Item, issues []string) {
 	}
 	s.Hub.Emit(Event{Item: it.ID, Kind: "handoff", From: "swarm-scheduler", To: uxAgent, Text: row})
 }
+
+func stageIndex(stage string) int {
+	for i, s := range STAGES {
+		if s == stage {
+			return i
+		}
+	}
+	return -1
+}
+
+// blockersOpen reports whether an item listed in blocked_by still holds this one back. Spec work is never held. From the
+// mockup stage on, an item waits until each blocker is done or has left the mockup stage (its mockups and design
+// system were approved). A blocker that does not exist does not hold anything back.
+func blockersOpen(it Item, all []Item) bool {
+	if len(it.BlockedBy) == 0 || stageIndex(it.Stage) < stageIndex("mockup") {
+		return false
+	}
+	for _, id := range it.BlockedBy {
+		for _, b := range all {
+			if b.ID != id && !strings.HasPrefix(b.ID, id+"-") {
+				continue
+			}
+			if b.Status != "done" && stageIndex(b.Stage) <= stageIndex("mockup") {
+				return true
+			}
+		}
+	}
+	return false
+}

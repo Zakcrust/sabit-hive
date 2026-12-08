@@ -112,3 +112,5 @@ Every scheduler tick validates `docs/backlog/BL-*.md` and `docs/decisions/DEC-*.
 - When a mockup batch reaches `status: needs-review` at stage `mockup`, the scheduler first checks that file for every required section, at least 3000 characters, and at least one URL. If it fails, the item goes back to `swarm-ux` with a handoff row saying what is missing.
 - If it passes, the scheduler escalates the batch as E8 in every autonomy mode (`mockupReview`, default true). The reply goes to `swarm-po`: approval flips the mockups to approved and advances the stage; changes go to `swarm-ux` in the handoff row. No `api` or `build` work starts before then.
 
+## Dependencies
+`blocked_by: [BL-###]` is enforced from the `mockup` stage on: the item waits until each blocker is `done` or has left the `mockup` stage (its mockups were approved). Spec work is never held, and a blocker that does not exist holds nothing back.

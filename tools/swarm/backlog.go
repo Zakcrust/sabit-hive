@@ -15,19 +15,22 @@ import (
 type Row []string
 
 type Item struct {
-	ID         string `json:"id"`
-	Title      string `json:"title"`
-	Req        string `json:"req"`
-	Size       string `json:"size"`
-	Stage      string `json:"stage"`
-	Owner      string `json:"owner"`
-	Status     string `json:"status"`
-	Escalation string `json:"escalation"`
-	Path       string `json:"path"`
-	Hash       string `json:"-"`
-	Handoffs   []Row  `json:"handoffs"`
-	Questions  []Row  `json:"questions"`
+	ID         string   `json:"id"`
+	Title      string   `json:"title"`
+	Req        string   `json:"req"`
+	Size       string   `json:"size"`
+	Stage      string   `json:"stage"`
+	Owner      string   `json:"owner"`
+	Status     string   `json:"status"`
+	Escalation string   `json:"escalation"`
+	BlockedBy  []string `json:"blockedBy"`
+	Path       string   `json:"path"`
+	Hash       string   `json:"-"`
+	Handoffs   []Row    `json:"handoffs"`
+	Questions  []Row    `json:"questions"`
 }
+
+var blockerID = regexp.MustCompile(`BL-\d+`)
 
 var itemFile = regexp.MustCompile(`^BL-\d+.*\.md$`)
 
@@ -129,7 +132,7 @@ func parseItem(path string, b []byte) Item {
 	return Item{
 		ID: fm["id"], Title: fm["title"], Req: fm["req"], Size: fm["size"],
 		Stage: fm["stage"], Owner: fm["owner"], Status: fm["status"],
-		Escalation: fm["escalation"], Path: path, Hash: hex.EncodeToString(sum[:8]),
+		Escalation: fm["escalation"], BlockedBy: blockerID.FindAllString(fm["blocked_by"], -1), Path: path, Hash: hex.EncodeToString(sum[:8]),
 		Handoffs: tableRows(text, "Handoff log"), Questions: tableRows(text, "Questions"),
 	}
 }
