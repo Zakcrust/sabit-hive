@@ -72,7 +72,10 @@
           "rg *",
           "wc *",
           "diff *",
-          "sed -n *"
+          "sed -n *",
+          "python3 .agents/skills/antislop-human/contrast-check.py *",
+          "mkdir -p docs/design/*",
+          "date *"
         ],
         "effect": "allow"
       },
