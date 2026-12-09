@@ -284,12 +284,12 @@ dialog select { width: 100%; min-height: 44px; background: var(--bg); border: 1p
 
 .datatable .scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .datatable table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.datatable th, .datatable td { text-align: left; vertical-align: top; padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line); }
+.datatable th, .datatable td { text-align: left; vertical-align: top; padding: var(--s2) var(--s2); border-bottom: 1px solid var(--line); }
 .datatable tbody tr:last-child td { border-bottom: 0; }
 .datatable thead th { background: var(--bg); font-weight: 650; white-space: nowrap; padding-top: 0; padding-bottom: 0; }
 .datatable td { overflow-wrap: break-word; word-break: normal; }
 .datatable .c-time { white-space: nowrap; font-family: var(--mono); font-size: 13px; color: var(--muted); }
-.datatable .c-wide { min-width: 16rem; }
+.datatable .c-wide { min-width: 11rem; }
 .datatable td.c-wide { max-width: 44rem; }
 .datatable button.sort { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; gap: var(--s1); align-items: center; min-height: 44px; font: inherit; font-weight: 650; }
 .datatable button.sort:hover { text-decoration: underline; }
