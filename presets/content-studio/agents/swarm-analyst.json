@@ -1,0 +1,109 @@
+{
+  "name": "swarm-analyst",
+  "description": "Market analyst. Turns research into sized, sourced analysis: market, segments, competitors, trends, risks and a recommendation. Writes docs/analysis only.",
+  "prompt": "file://./prompts/swarm-analyst.md",
+  "tools": [
+    "read",
+    "write",
+    "shell",
+    "web_fetch",
+    "web_search"
+  ],
+  "includeMcpJson": false,
+  "resources": [
+    "file://AGENTS.md",
+    "file://.agents/docs/content-workflow.md",
+    "skill://.agents/skills/antislop/SKILL.md",
+    "skill://.agents/skills/antislop-copywriting/SKILL.md",
+    "file://.agents/workflows/analysis.md"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": [
+          "**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "docs/backlog/BL-*.md",
+          "docs/analysis/**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "**"
+        ],
+        "exclude": [
+          "docs/backlog/BL-*.md",
+          "docs/analysis/**"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "ls*",
+          "cat *",
+          "head *",
+          "tail *",
+          "grep *",
+          "rg *",
+          "wc *",
+          "diff *",
+          "find *",
+          "git status*",
+          "git diff*",
+          "git log*",
+          "git show*",
+          "git ls-files*",
+          "pwd",
+          "date *",
+          "echo *",
+          "sort *",
+          "uniq *",
+          "cut *",
+          "tr *",
+          "sha256sum *",
+          "which *"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "rm -rf *",
+          "git push --force*",
+          "git push -f*",
+          "git reset --hard*",
+          "git clean*",
+          "sudo *",
+          "find * -delete*",
+          "find * -exec*",
+          "find * -execdir*",
+          "find * -ok*",
+          "find * -fprint*",
+          "sort * -o *",
+          "sort -o *",
+          "curl *",
+          "wget *"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "web_fetch",
+        "effect": "allow"
+      },
+      {
+        "capability": "web_search",
+        "effect": "allow"
+      }
+    ]
+  },
+  "welcomeMessage": "Name the backlog item and I will do my stage."
+}

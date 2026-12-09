@@ -282,3 +282,8 @@ tr.st-needs-review td:first-child { border-left: 3px solid var(--warn); }
 @media (prefers-reduced-motion: no-preference) {
   .dot, .rail li, .pill { transition: background-color .15s, border-color .15s; }
 }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.modes { display: flex; gap: var(--s3); border: 0; padding: 0; margin: 0 0 var(--s2); }
+.modes label { display: inline-flex; align-items: center; gap: var(--s1); min-height: 44px; cursor: pointer; }
+dialog select { width: 100%; min-height: 44px; background: var(--bg); border: 1px solid var(--edge); border-radius: 8px; padding: 0 var(--s2); color: var(--text); }

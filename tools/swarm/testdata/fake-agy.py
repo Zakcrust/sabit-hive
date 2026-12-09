@@ -50,6 +50,13 @@ if m and os.path.exists(m.group(0)):
     elif scenario == "escalate" and agent == "swarm-ba":
         t = setfm(t, "status", "escalated")
         t = setfm(t, "escalation", '"E2: needs the production API key"')
+    elif fm.get("kind", "").strip() == "patch" and mode == "work":
+        if agent == "swarm-qa":
+            t = setfm(t, "stage", "done"); t = setfm(t, "status", "done")
+            t = handoff(t, "swarm-qa", "swarm-po", "PASS", "none")
+        else:
+            t = setfm(t, "stage", "verify"); t = setfm(t, "owner", "swarm-qa"); t = setfm(t, "status", "ready")
+            t = handoff(t, agent, "swarm-qa", "Patched", "verify")
     elif mode == "execute":
         t = setfm(t, "owner", "swarm-po"); t = setfm(t, "status", "ready")
         t = handoff(t, "swarm-master", "swarm-po", "Executed the reply", "continue")

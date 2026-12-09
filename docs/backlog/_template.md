@@ -3,6 +3,7 @@ id: BL-###
 title: Template. Copy this file to BL-###-slug.md
 req: TBD            # REQ-### once the BA has written it
 size: M             # S | M | L. Larger than L: split before starting
+kind: spec          # spec | patch. patch: short path build, verify, done (small fixes and tweaks)
 stage: spec         # spec | mockup | api | build | verify | uat | userdocs | done
 owner: swarm-po     # the agent role that acts next
 status: ready       # ready | in-progress | blocked | needs-review | escalated | done

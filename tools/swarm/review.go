@@ -84,6 +84,7 @@ func isMockupReviewReply(it Item) bool {
 
 // bounceNoResearch returns a mockup batch to swarm-ux when the design research is missing or thin.
 func (s *Sched) bounceNoResearch(it Item, issues []string) {
+	gateRole := s.P.ReviewGate.Role
 	s.mu.Lock()
 	busy := s.inflight[it.ID]
 	s.mu.Unlock()
@@ -97,32 +98,24 @@ func (s *Sched) bounceNoResearch(it Item, issues []string) {
 	}
 	row := "Mockups returned: the design research is not complete. " + strings.Join(issues, "; ")
 	next := "Run .agents/workflows/design-research.md and write docs/design/research/design-research.md with every required section, sourced. Then re-submit the mockups with status needs-review."
-	t, err := appendRow(string(b), "Handoff log", time.Now().Format("2006-01-02"), "swarm-scheduler", uxAgent, row, next)
+	t, err := appendRow(string(b), "Handoff log", time.Now().Format("2006-01-02"), "swarm-scheduler", gateRole, row, next)
 	if err != nil {
 		return
 	}
 	t = setFrontMatter(t, "status", "ready")
-	t = setFrontMatter(t, "owner", uxAgent)
+	t = setFrontMatter(t, "owner", gateRole)
 	if writeAtomic(p, []byte(t)) != nil {
 		return
 	}
-	s.Hub.Emit(Event{Item: it.ID, Kind: "handoff", From: "swarm-scheduler", To: uxAgent, Text: row})
-}
-
-func stageIndex(stage string) int {
-	for i, s := range STAGES {
-		if s == stage {
-			return i
-		}
-	}
-	return -1
+	s.Hub.Emit(Event{Item: it.ID, Kind: "handoff", From: "swarm-scheduler", To: gateRole, Text: row})
 }
 
 // blockersOpen reports whether an item listed in blocked_by still holds this one back. Spec work is never held. From the
 // mockup stage on, an item waits until each blocker is done or has left the mockup stage (its mockups and design
 // system were approved). A blocker that does not exist does not hold anything back.
-func blockersOpen(it Item, all []Item) bool {
-	if len(it.BlockedBy) == 0 || stageIndex(it.Stage) < stageIndex("mockup") {
+func (p *Preset) blockersOpen(it Item, all []Item) bool {
+	from := p.stageIndex(p.BlockersFrom)
+	if len(it.BlockedBy) == 0 || p.BlockersFrom == "" || p.stageIndex(it.Stage) < from {
 		return false
 	}
 	for _, id := range it.BlockedBy {
@@ -130,7 +123,7 @@ func blockersOpen(it Item, all []Item) bool {
 			if b.ID != id && !strings.HasPrefix(b.ID, id+"-") {
 				continue
 			}
-			if b.Status != "done" && stageIndex(b.Stage) <= stageIndex("mockup") {
+			if b.Status != "done" && p.stageIndex(b.Stage) <= from {
 				return true
 			}
 		}

@@ -112,6 +112,9 @@
 <dialog id="goal-dialog" aria-labelledby="goal-l">
   <form method="dialog" id="goal-form">
     <label id="goal-l" for="goal-text" class="dlg-title">New goal</label>
+    <fieldset class="modes" id="goal-modes">
+      <legend class="sr-only">Mode</legend>
+    </fieldset>
     <textarea id="goal-text" rows="8" required maxlength="20000"></textarea>
     <p id="goal-err" class="err" role="alert"></p>
     <div class="row">
@@ -125,6 +128,10 @@
     <label id="project-l" for="project-name" class="dlg-title">New project</label>
     <input id="project-name" type="text" required minlength="3" maxlength="32" pattern="[a-z][a-z0-9\-]{1,30}[a-z0-9]" autocomplete="off" spellcheck="false" aria-describedby="project-hint">
     <p id="project-hint" class="legend"></p>
+    <div id="project-preset-row" hidden>
+      <label for="project-preset" class="legend">Preset</label>
+      <select id="project-preset"></select>
+    </div>
     <p id="project-err" class="err" role="alert"></p>
     <div class="row">
       <button type="button" id="project-cancel">Cancel</button>

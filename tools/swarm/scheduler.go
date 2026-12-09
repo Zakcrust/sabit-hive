@@ -12,12 +12,6 @@ import (
 	"time"
 )
 
-const (
-	poAgent     = "swarm-po"
-	masterAgent = "swarm-master"
-	uxAgent     = "swarm-ux"
-)
-
 type Action struct {
 	Kind   string // run | escalate | wait | skip
 	Agent  string
@@ -27,41 +21,41 @@ type Action struct {
 
 // decide maps an item's front matter to the next step. It is pure so the
 // routing rules can be tested without starting anything.
-func decide(it Item, cfg Config, roles map[string]bool) Action {
+func (p *Preset) decide(it Item, cfg Config, roles map[string]bool) Action {
 	switch it.Status {
 	case "done":
 		return Action{Kind: "skip"}
 	case "escalated":
 		return Action{Kind: "wait"}
 	case "needs-review":
-		if cfg.MockupReview && it.Stage == "mockup" {
+		if cfg.MockupReview && p.ReviewGate != nil && it.Stage == p.ReviewGate.Stage {
 			return Action{Kind: "escalate", Reason: mockupReviewReason(it)}
 		}
 		if cfg.Autonomy == "gated" {
 			return Action{Kind: "escalate", Reason: "approval required (autonomy: gated)"}
 		}
-		return Action{Kind: "run", Agent: poAgent, Mode: "approve"}
+		return Action{Kind: "run", Agent: p.Router, Mode: "approve"}
 	case "blocked":
-		return Action{Kind: "run", Agent: poAgent, Mode: "route"}
+		return Action{Kind: "run", Agent: p.Router, Mode: "route"}
 	case "ready", "in-progress", "":
 		if it.Stage == "done" {
 			return Action{Kind: "skip"}
 		}
-		if it.Owner == poAgent {
-			return Action{Kind: "run", Agent: poAgent, Mode: "route"}
+		if it.Owner == p.Router {
+			return Action{Kind: "run", Agent: p.Router, Mode: "route"}
 		}
-		if it.Owner == masterAgent && roles[masterAgent] {
-			return Action{Kind: "run", Agent: masterAgent, Mode: "execute"}
+		if p.Executor != "" && it.Owner == p.Executor && roles[p.Executor] {
+			return Action{Kind: "run", Agent: p.Executor, Mode: "execute"}
 		}
 		if roles[it.Owner] {
 			return Action{Kind: "run", Agent: it.Owner, Mode: "work"}
 		}
-		return Action{Kind: "run", Agent: poAgent, Mode: "route"}
+		return Action{Kind: "run", Agent: p.Router, Mode: "route"}
 	}
-	return Action{Kind: "run", Agent: poAgent, Mode: "route"}
+	return Action{Kind: "run", Agent: p.Router, Mode: "route"}
 }
 
-func buildTask(it Item, a Action, cfg Config) string {
+func (p *Preset) buildTask(it Item, a Action, cfg Config) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Backlog item: %s (stage: %s, status: %s, owner: %s).\n", it.Path, it.Stage, it.Status, it.Owner)
 	fmt.Fprintf(&sb, "Autonomy mode: %s. Read .agents/docs/autonomy.md. The user is not available: decide as the expert in your role, record decisions, escalate only for E1-E7.\n", cfg.Autonomy)
@@ -79,6 +73,7 @@ func buildTask(it Item, a Action, cfg Config) string {
 	case "approve":
 		sb.WriteString("You are reviewing this item as product owner, acting for the user. Check the artifacts against the goal and acceptance criteria. Approve (flip the artifact status line, run `make mockups-index` for mockups, record any decision in docs/decisions/) and advance stage and owner, or reject with specific reasons and send it back to the owner with status ready.\n")
 	}
+	sb.WriteString(p.guidance(it, a))
 	if n := len(it.Handoffs); n > 0 {
 		fmt.Fprintf(&sb, "Last handoff: %s\n", strings.Join(it.Handoffs[n-1], " | "))
 	}
@@ -112,6 +107,8 @@ type Sched struct {
 	Hub    *Hub
 	Runner Runner
 	Roles  map[string]bool
+	// P is the project's preset: its pipelines, roles and review gate.
+	P *Preset
 	// Gate, when set, returns a reason to hold all runs (for example an unusable agy CLI).
 	Gate func() string
 
@@ -138,7 +135,7 @@ func newSched(root string, cfg Config, hub *Hub, r Runner) *Sched {
 	for _, p := range km {
 		roles[strings.TrimSuffix(filepath.Base(p), ".json")] = true
 	}
-	return &Sched{Root: root, Cfg: cfg, Hub: hub, Runner: r, Roles: roles,
+	return &Sched{Root: root, Cfg: cfg, Hub: hub, Runner: r, Roles: roles, P: defaultPreset(),
 		inflight: map[string]bool{}, running: map[string]*RunInfo{}, attempts: map[string]int{}, seenProblem: map[string]bool{}}
 }
 
@@ -189,6 +186,11 @@ func (s *Sched) Tick(ctx context.Context) {
 
 	if goals := pendingGoals(s.Root); len(goals) > 0 {
 		for _, g := range goals {
+			pl := s.P.pipeline(s.goalMode(g))
+			if pl.Plan == "direct" {
+				s.planDirect(g, pl)
+				continue
+			}
 			key := "goal:" + g
 			s.mu.Lock()
 			ok := !s.inflight[key] && s.capacity()
@@ -197,8 +199,8 @@ func (s *Sched) Tick(ctx context.Context) {
 			}
 			s.mu.Unlock()
 			if ok {
-				task := fmt.Sprintf("New goal from the user: %s.\nAutonomy mode: %s. Read .agents/docs/autonomy.md and docs/backlog/_template.md. Plan the goal into backlog items of size L or smaller: copy the template to docs/backlog/BL-###-slug.md (next free number), set stage spec, owner swarm-ba, status ready, req TBD. Record the product direction (audience, tone, constraints, assumptions) in docs/decisions/ as the stand-in for the DESIGN.md interview. Then set status: planned in the goal file and list the item ids in it.", g, s.Cfg.Autonomy)
-				s.start(ctx, key, RunSpec{Agent: poAgent, Item: "", Mode: "goal", Task: task}, nil)
+				task := strings.NewReplacer("{{goal}}", g, "{{autonomy}}", s.Cfg.Autonomy).Replace(pl.PlanTask)
+				s.start(ctx, key, RunSpec{Agent: s.P.Router, Item: "", Mode: "goal", Task: task}, nil)
 			}
 		}
 	}
@@ -212,18 +214,18 @@ func (s *Sched) Tick(ctx context.Context) {
 		if bad[it.Path] {
 			continue
 		}
-		if s.Cfg.MockupReview && it.Status == "needs-review" && it.Stage == "mockup" && s.Roles[uxAgent] {
+		if g := s.P.ReviewGate; s.Cfg.MockupReview && g != nil && it.Status == "needs-review" && it.Stage == g.Stage && s.Roles[g.Role] && g.Check == "design-research" {
 			if issues := researchIssues(s.Root); len(issues) > 0 {
 				s.bounceNoResearch(it, issues)
 				continue
 			}
 		}
-		a := decide(it, s.Cfg, s.Roles)
+		a := s.P.decide(it, s.Cfg, s.Roles)
 		switch a.Kind {
 		case "escalate":
 			s.escalate(it, a.Reason)
 		case "run":
-			if blockersOpen(it, items) {
+			if s.P.blockersOpen(it, items) {
 				continue
 			}
 			s.mu.Lock()
@@ -234,7 +236,7 @@ func (s *Sched) Tick(ctx context.Context) {
 			s.mu.Unlock()
 			if ok {
 				it := it
-				s.start(ctx, it.ID, RunSpec{Agent: a.Agent, Item: it.ID, Mode: a.Mode, Task: buildTask(it, a, s.Cfg)}, &it)
+				s.start(ctx, it.ID, RunSpec{Agent: a.Agent, Item: it.ID, Mode: a.Mode, Task: s.P.buildTask(it, a, s.Cfg)}, &it)
 			}
 		}
 	}
@@ -299,7 +301,7 @@ func (s *Sched) start(ctx context.Context, key string, spec RunSpec, before *Ite
 // once, and asks the product owner to repair a file (at most maxRepairs times) before leaving it to the user.
 // It returns the set of file paths the scheduler must not route.
 func (s *Sched) checkDocs(ctx context.Context) map[string]bool {
-	probs := loadProblems(s.Root)
+	probs := s.P.loadProblems(s.Root)
 	bad := map[string]bool{}
 	live := map[string]bool{}
 	for i := range probs {
@@ -316,7 +318,7 @@ func (s *Sched) checkDocs(ctx context.Context) map[string]bool {
 		if first {
 			s.Hub.Emit(Event{Kind: "system", Text: "document check failed: " + p.Path, Detail: strings.Join(p.Issues, "\n")})
 		}
-		if p.Kind != "backlog" && p.Kind != "decision" || !s.Roles[poAgent] {
+		if p.Kind != "backlog" && p.Kind != "decision" || !s.Roles[s.P.Router] {
 			continue
 		}
 		s.mu.Lock()
@@ -328,7 +330,7 @@ func (s *Sched) checkDocs(ctx context.Context) map[string]bool {
 		}
 		s.mu.Unlock()
 		if ok {
-			s.start(ctx, key, RunSpec{Agent: poAgent, Item: filepath.Base(p.Path), Mode: "repair", Task: repairTask(*p, s.Cfg)}, nil)
+			s.start(ctx, key, RunSpec{Agent: s.P.Router, Item: filepath.Base(p.Path), Mode: "repair", Task: s.P.repairTask(*p, s.Cfg)}, nil)
 		}
 	}
 	s.mu.Lock()
@@ -385,7 +387,7 @@ func (s *Sched) afterGoal(rel string, res RunResult) {
 	s.attempts[key] = 0
 	t := setFrontMatter(string(b), "status", "stuck")
 	if writeAtomic(filepath.Join(s.Root, rel), []byte(t)) == nil {
-		s.Hub.Emit(Event{Kind: "escalation", Agent: poAgent, From: rel,
+		s.Hub.Emit(Event{Kind: "escalation", Agent: s.P.Router, From: rel,
 			Text: fmt.Sprintf("E5: goal %s could not be planned after %d runs. Last error: %s", filepath.Base(rel), s.Cfg.MaxAttempts, firstNonEmpty(res.Err, "goal file unchanged"))})
 	}
 }
@@ -510,9 +512,9 @@ func (s *Sched) Answer(id, text string) error {
 		if err != nil {
 			return err
 		}
-		next := poAgent
-		if s.Roles[masterAgent] && !strings.HasPrefix(it.Escalation, "E8") {
-			next = masterAgent
+		next := s.P.Router
+		if s.P.Executor != "" && s.Roles[s.P.Executor] && !strings.HasPrefix(it.Escalation, "E8") {
+			next = s.P.Executor
 		}
 		summary := "Answered escalation"
 		if it.Escalation != "" {
@@ -554,21 +556,31 @@ func pendingGoals(root string) []string {
 	return out
 }
 
-// AddGoal stores a new goal for the PO to plan.
-func (s *Sched) AddGoal(text string) (string, error) {
+// AddGoal stores a goal in the preset's default pipeline.
+func (s *Sched) AddGoal(text string) (string, error) { return s.AddGoalMode(text, "") }
+
+// AddGoalMode stores a goal. mode names one of the preset's pipelines; empty means the default one. A router
+// pipeline has the router plan the goal into items. A direct pipeline becomes one item without an agent run.
+func (s *Sched) AddGoalMode(text, mode string) (string, error) {
 	text = strings.TrimSpace(text)
 	if text == "" || len(text) > 20000 {
 		return "", fmt.Errorf("goal must be 1-20000 characters")
+	}
+	if mode == "" {
+		mode = s.P.DefaultPipeline
+	}
+	if s.P.pipeline(mode) == nil {
+		return "", fmt.Errorf("mode must be %s", strings.Join(s.P.pipelineNames(), " or "))
 	}
 	dir := filepath.Join(s.Root, "docs", "backlog", "goals")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
 	name := "GOAL-" + time.Now().UTC().Format("20060102-150405") + ".md"
-	body := "---\nstatus: new            # new | planned\nitems: []\n---\n\n" + text + "\n"
+	body := "---\nstatus: new            # new | planned\nmode: " + mode + "\nitems: []\n---\n\n" + text + "\n"
 	if err := writeAtomic(filepath.Join(dir, name), []byte(body)); err != nil {
 		return "", err
 	}
-	s.Hub.Emit(Event{Kind: "system", Text: "goal added: " + name, Detail: clip(text, 600), From: "user", To: poAgent})
+	s.Hub.Emit(Event{Kind: "system", Text: "goal added (" + mode + "): " + name, Detail: clip(text, 600), From: "user", To: s.P.Router})
 	return name, nil
 }

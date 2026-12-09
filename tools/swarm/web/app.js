@@ -2,7 +2,23 @@
 
 // Everything an agent wrote is untrusted text. Nodes are built with textContent only.
 const $ = (id) => document.getElementById(id);
-const STAGES = ["spec", "mockup", "api", "build", "verify", "uat", "userdocs", "done"];
+
+/* Stages come from the project's preset. Until the first state arrives, a project is software-engineering. */
+const FALLBACK_STAGES = ["spec", "mockup", "api", "build", "verify", "uat", "userdocs", "done"];
+const pipelines = () => (state && state.preset && state.preset.pipelines) || [];
+const pipelineFor = (kind) => pipelines().find((p) => p.name === kind) || pipelines().find((p) => p.name === (state.preset || {}).defaultPipeline);
+/* Every stage any pipeline uses, the default pipeline's first. */
+function allStages() {
+  const ps = pipelines();
+  if (!ps.length) return FALLBACK_STAGES;
+  const out = [...pipelineFor("").stages];
+  for (const p of ps) p.stages.forEach((s, i) => {
+    if (out.includes(s)) return;
+    const j = i > 0 ? out.indexOf(p.stages[i - 1]) : -1;
+    out.splice(j >= 0 ? j + 1 : out.length, 0, s);
+  });
+  return out;
+}
 
 let state = null;
 let events = [];
@@ -204,7 +220,7 @@ function stageOf(it) {
 /* The header rail: one segment per stage, count of items, one flag word. */
 function renderRail() {
   const runningItems = new Set(state.agents.filter((a) => a.status === "running" && a.item).map((a) => a.item));
-  const cells = STAGES.map((st) => {
+  const cells = allStages().map((st) => {
     const here = state.items.filter((i) => stageOf(i) === st);
     let flag = "", cls = here.length ? "" : "none";
     if (here.some((i) => i.status === "escalated")) { flag = "escalated"; cls = "stop"; }
@@ -301,9 +317,11 @@ function renderAlerts() {
 }
 
 function track(it) {
-  const idx = STAGES.indexOf(stageOf(it));
-  const segs = STAGES.map((_, i) => h("i", { class: i < idx || (i === idx && it.status === "done") ? "past" : i === idx ? "now" : "" }));
-  return h("span", { class: "track", role: "img", "aria-label": `Stage ${stageOf(it)}, ${idx + 1} of ${STAGES.length}` }, segs);
+  const pl = pipelineFor(it.kind);
+  const stages = pl ? pl.stages : FALLBACK_STAGES;
+  const idx = stages.indexOf(stageOf(it));
+  const segs = stages.map((_, i) => h("i", { class: i < idx || (i === idx && it.status === "done") ? "past" : i === idx ? "now" : "" }));
+  return h("span", { class: "track", role: "img", "aria-label": `Stage ${stageOf(it)}, ${idx + 1} of ${stages.length}` }, segs);
 }
 
 function renderItems() {
@@ -311,7 +329,7 @@ function renderItems() {
   $("board").replaceChildren(...state.items.map((it) => {
     const hand = it.handoffs || [], qs = it.questions || [];
     return h("li", { class: "item" + (it.status === "done" ? " done" : "") },
-      h("div", { class: "head" }, h("span", { class: "id" }, it.id), h("span", { class: "t" }, it.title)),
+      h("div", { class: "head" }, h("span", { class: "id" }, it.id), h("span", { class: "t" }, it.title), it.kind && state.preset && it.kind !== state.preset.defaultPipeline ? h("span", { class: "mono" }, it.kind) : null),
       h("div", { class: "line" }, track(it), h("span", {}, stageOf(it)), h("span", {}, short(it.owner)),
         h("span", { class: "badge " + it.status }, (it.status || "ready").replace("-", " ")),
         it.req && it.req !== "TBD" ? h("span", { class: "mono" }, it.req) : null, it.size ? h("span", { class: "mono" }, it.size) : null),
@@ -690,7 +708,7 @@ function renderBoard(view) {
   const items = ((state && state.items) || []).filter((it) => !/-report$/.test(it.id));
   view.replaceChildren(h("header", { class: "doc-head" }, h("strong", {}, "Backlog board"), h("span", { class: "meta" }, plural(items.length, "item"))));
   if (!items.length) { view.append(h("p", { class: "empty" }, "No items yet.")); return; }
-  const order = (it) => STAGES.indexOf(it.stage);
+  const order = (it) => allStages().indexOf(it.stage);
   const sorted = [...items].sort((a, b) => order(a) - order(b) || a.id.localeCompare(b.id));
   view.append(h("div", { class: "tbl" }, h("table", {},
     h("thead", {}, h("tr", {}, ["Item", "Title", "Req", "Stage", "Owner", "Status", "Size"].map((c) => h("th", { scope: "col" }, c)))),
@@ -791,12 +809,24 @@ $("toggle-run").addEventListener("click", async () => {
 });
 
 const dlg = $("goal-dialog");
-$("new-goal").addEventListener("click", () => { $("goal-err").textContent = ""; dlg.showModal(); $("goal-text").focus(); });
+$("new-goal").addEventListener("click", () => {
+  $("goal-err").textContent = "";
+  const ps = pipelines();
+  const def = state && state.preset ? state.preset.defaultPipeline : "";
+  $("goal-modes").replaceChildren(...ps.map((p) => {
+    const input = h("input", { type: "radio", name: "goal-mode", value: p.name });
+    input.checked = p.name === def;
+    return h("label", { title: p.hint || "" }, input, " " + p.title);
+  }));
+  $("goal-modes").hidden = ps.length < 2;
+  dlg.showModal();
+  $("goal-text").focus();
+});
 $("goal-cancel").addEventListener("click", () => dlg.close());
 $("goal-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   try {
-    await post(api("/goals"), { text: $("goal-text").value });
+    await post(api("/goals"), { text: $("goal-text").value, mode: (document.querySelector('input[name="goal-mode"]:checked') || {}).value || "" });
     $("goal-text").value = "";
     dlg.close();
     refreshState();
@@ -807,8 +837,23 @@ const pdlg = $("project-dialog");
 function openProjectDialog() {
   $("project-err").textContent = "";
   $("project-hint").textContent = `Lowercase letters, digits and hyphens. Created in ${projectsMeta.dir}/<name>.`;
+  loadPresetChoices();
   pdlg.showModal();
   $("project-name").focus();
+}
+async function loadPresetChoices() {
+  const sel = $("project-preset");
+  try {
+    const r = await fetch("/api/presets");
+    const j = await r.json();
+    sel.replaceChildren(...j.presets.map((p) => {
+      const o = h("option", { value: p.name }, p.title);
+      o.title = p.description || "";
+      if (p.name === j.default) o.selected = true;
+      return o;
+    }));
+    $("project-preset-row").hidden = j.presets.length < 2;
+  } catch { $("project-preset-row").hidden = true; }
 }
 $("new-project").addEventListener("click", openProjectDialog);
 $("no-project-new").addEventListener("click", openProjectDialog);
@@ -820,7 +865,7 @@ $("project-form").addEventListener("submit", async (ev) => {
   const btn = ev.submitter;
   if (btn) btn.disabled = true;
   try {
-    await post("/api/projects", { name });
+    await post("/api/projects", { name, preset: $("project-preset-row").hidden ? "" : $("project-preset").value });
     $("project-name").value = "";
     pdlg.close();
     await refreshProjects();

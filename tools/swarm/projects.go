@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log"
@@ -32,13 +33,16 @@ type ProjectMeta struct {
 	APIPort int    `json:"apiPort"`
 	WebPort int    `json:"webPort"`
 	DB      string `json:"db"`
+	// Preset names the folder in presets/. A project without it was made before presets existed and is software-engineering.
+	Preset string `json:"preset,omitempty"`
 }
 
 type Project struct {
-	Name string
-	Root string
-	Meta ProjectMeta
-	S    *Sched
+	Name   string
+	Root   string
+	Meta   ProjectMeta
+	S      *Sched
+	Preset *Preset
 
 	mu       sync.Mutex
 	setup    string // "" | running | ok | failed
@@ -56,6 +60,7 @@ type ProjectInfo struct {
 	APIPort   int     `json:"apiPort"`
 	WebPort   int     `json:"webPort"`
 	DB        string  `json:"db"`
+	Preset    string  `json:"preset"`
 	Paused    bool    `json:"paused"`
 	Running   int     `json:"running"`
 	Items     int     `json:"items"`
@@ -185,6 +190,11 @@ func (m *Manager) Load() error {
 	defer m.mu.Unlock()
 	for _, mp := range paths {
 		p, err := m.build(filepath.Dir(mp))
+		var pe *presetError
+		if errors.As(err, &pe) {
+			log.Printf("project %s is not loaded: %v", filepath.Base(filepath.Dir(mp)), err)
+			continue
+		}
 		if err != nil {
 			return fmt.Errorf("%s: %w", mp, err)
 		}
@@ -232,6 +242,10 @@ func (m *Manager) build(root string) (*Project, error) {
 	if meta.Name == "" {
 		meta.Name = filepath.Base(root)
 	}
+	pr, err := loadPreset(m.Hive, firstNonEmpty(meta.Preset, legacyPreset))
+	if err != nil {
+		return nil, &presetError{err}
+	}
 	cfg, err := loadConfig(root)
 	if err != nil {
 		return nil, err
@@ -241,8 +255,9 @@ func (m *Manager) build(root string) (*Project, error) {
 		return nil, err
 	}
 	s := newSched(root, cfg, hub, m.NewRunner(root))
+	s.P = pr
 	s.Gate = m.gate
-	return &Project{Name: meta.Name, Root: root, Meta: meta, S: s}, nil
+	return &Project{Name: meta.Name, Root: root, Meta: meta, S: s, Preset: pr}, nil
 }
 
 func (m *Manager) Get(name string) *Project {
@@ -274,7 +289,7 @@ func (m *Manager) Info() []ProjectInfo {
 		}
 		s := p.S
 		s.mu.Lock()
-		info := ProjectInfo{Name: p.Name, Path: p.Root, APIPort: p.Meta.APIPort, WebPort: p.Meta.WebPort, DB: p.Meta.DB,
+		info := ProjectInfo{Name: p.Name, Path: p.Root, APIPort: p.Meta.APIPort, WebPort: p.Meta.WebPort, DB: p.Meta.DB, Preset: p.S.P.Name,
 			Paused: s.paused, Running: len(s.running), Items: len(items), Escalated: esc, Credits: s.credits}
 		s.mu.Unlock()
 		p.mu.Lock()
@@ -319,10 +334,22 @@ func (m *Manager) Watch(ctx context.Context) {
 	}
 }
 
-// Create scaffolds a project and starts its setup in the background.
-func (m *Manager) Create(name string) (*Project, error) {
+// presetError marks a project whose preset cannot be loaded. The hive skips that project and keeps going.
+type presetError struct{ error }
+
+func (e *presetError) Unwrap() error { return e.error }
+
+// Create scaffolds a project with the default preset.
+func (m *Manager) Create(name string) (*Project, error) { return m.CreateWith(name, "") }
+
+// CreateWith scaffolds a project from a preset (empty means the default) and starts its setup in the background.
+func (m *Manager) CreateWith(name, preset string) (*Project, error) {
 	if !projectName.MatchString(name) {
 		return nil, fmt.Errorf("name must be 3-32 characters: lowercase letters, digits and hyphens, starting with a letter")
+	}
+	pr, err := loadPreset(m.Hive, firstNonEmpty(preset, defaultPresetName))
+	if err != nil {
+		return nil, fmt.Errorf("unknown or invalid preset %q: %v", firstNonEmpty(preset, defaultPresetName), err)
 	}
 	if err := os.MkdirAll(m.Dir, 0o755); err != nil {
 		return nil, fmt.Errorf("cannot create %s: %v", m.Dir, err)
@@ -337,9 +364,11 @@ func (m *Manager) Create(name string) (*Project, error) {
 		return nil, fmt.Errorf("%s already exists and is not a Sabit Hive project", root)
 	}
 
-	pgPort, err := ensurePgEnv(m.PGDir)
-	if err != nil {
-		return nil, fmt.Errorf("shared database settings: %w", err)
+	pgPort := 0
+	if pr.Database {
+		if pgPort, err = ensurePgEnv(m.PGDir); err != nil {
+			return nil, fmt.Errorf("shared database settings: %w", err)
+		}
 	}
 	used := map[int]bool{}
 	for _, p := range m.projects {
@@ -349,16 +378,19 @@ func (m *Manager) Create(name string) (*Project, error) {
 	if api == 0 || web == 0 {
 		return nil, fmt.Errorf("no free port for the backend or the web app")
 	}
-	meta := ProjectMeta{Name: name, Created: time.Now().UTC().Format(time.RFC3339), APIPort: api, WebPort: web, DB: strings.ReplaceAll(name, "-", "_")}
+	meta := ProjectMeta{Name: name, Created: time.Now().UTC().Format(time.RFC3339), APIPort: api, WebPort: web, Preset: pr.Name}
+	if pr.Database {
+		meta.DB = strings.ReplaceAll(name, "-", "_")
+	}
 
 	fail := func(err error) (*Project, error) {
 		os.RemoveAll(root) // it did not exist before this call
 		return nil, err
 	}
-	if err := scaffold(m.Hive, root, name); err != nil {
+	if err := scaffold(m.Hive, filepath.Join(m.Hive, pr.Template), root, name); err != nil {
 		return fail(fmt.Errorf("copying the template: %w", err))
 	}
-	kiroAgents := filepath.Join(m.Hive, ".kiro", "agents")
+	kiroAgents := filepath.Join(m.Hive, pr.KiroAgents)
 	if _, err := os.Stat(kiroAgents); err == nil {
 		if err := os.MkdirAll(filepath.Join(root, ".kiro"), 0o755); err != nil {
 			return fail(err)
@@ -367,8 +399,10 @@ func (m *Manager) Create(name string) (*Project, error) {
 			return fail(fmt.Errorf("linking kiro agents: %w", err))
 		}
 	}
-	if err := writeEnv(root, meta, pgPort, m.PGDir); err != nil {
-		return fail(err)
+	if pr.Database {
+		if err := writeEnv(root, meta, pgPort, m.PGDir); err != nil {
+			return fail(err)
+		}
 	}
 	pcfg := m.Cfg
 	pcfg.ProjectsDir, pcfg.MaxCreditsTotal = "", 0
@@ -378,7 +412,10 @@ func (m *Manager) Create(name string) (*Project, error) {
 	if err := writeJSON0(filepath.Join(root, "swarm.project.json"), meta); err != nil {
 		return fail(err)
 	}
-	readme := fmt.Sprintf("# %s\n\nBuilt by Sabit Hive from the Go + SvelteKit template. Agents read `AGENTS.md`.\n\n- API: http://localhost:%d (`make dev`)\n- Web: http://localhost:%d\n- Database: `%s` on the shared Sabit Hive Postgres (`make db-up`)\n", name, api, web, meta.DB)
+	readme := fmt.Sprintf("# %s\n\nBuilt by Sabit Hive from the %s preset. Agents read `AGENTS.md`.\n", name, pr.Title)
+	if pr.Name == defaultPresetName {
+		readme = fmt.Sprintf("# %s\n\nBuilt by Sabit Hive from the Go + SvelteKit template. Agents read `AGENTS.md`.\n\n- API: http://localhost:%d (`make dev`)\n- Web: http://localhost:%d\n- Database: `%s` on the shared Sabit Hive Postgres (`make db-up`)\n", name, api, web, meta.DB)
+	}
 	if err := os.WriteFile(filepath.Join(root, "README.md"), []byte(readme), 0o644); err != nil {
 		return fail(err)
 	}
@@ -440,7 +477,7 @@ func (m *Manager) runSetup(p *Project) {
 }
 
 func defaultSetup(p *Project) error {
-	for _, step := range [][]string{{"make", "setup"}, {"make", "db-up"}} {
+	for _, step := range p.Preset.Setup {
 		name := strings.Join(step, " ")
 		parent := p.ctx
 		if parent == nil {
@@ -475,7 +512,7 @@ func tailStr(s string, n int) string {
 /* ---------- scaffold ---------- */
 
 var skipAnyDepth = map[string]bool{".git": true, "node_modules": true, ".svelte-kit": true, ".codebase-memory": true, "coverage": true}
-var skipTop = map[string]bool{"tools": true, "infra": true, "projects": true, ".swarm": true, ".kiro": true,
+var skipTop = map[string]bool{"tools": true, "infra": true, "projects": true, "presets": true, ".swarm": true, ".kiro": true,
 	"swarm.config.json": true, "swarm.project.json": true, "README.md": true}
 
 func skipPath(rel string, isDir bool) bool {
@@ -501,16 +538,19 @@ func skipPath(rel string, isDir bool) bool {
 	return false
 }
 
-func scaffold(hive, dst, name string) error {
-	return filepath.WalkDir(hive, func(path string, d fs.DirEntry, err error) error {
+// scaffold copies src into dst. When src is the hive itself the hive-only folders and live backlog files are
+// left out; any other template folder is copied whole, except version-control and dependency folders.
+func scaffold(hive, src, dst, name string) error {
+	isHive := filepath.Clean(src) == filepath.Clean(hive)
+	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		rel, _ := filepath.Rel(hive, path)
+		rel, _ := filepath.Rel(src, path)
 		if rel == "." {
 			return os.MkdirAll(dst, 0o755)
 		}
-		if skipPath(rel, d.IsDir()) {
+		if (isHive && skipPath(rel, d.IsDir())) || (!isHive && skipAnyDepth[filepath.Base(rel)]) {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
@@ -723,8 +763,10 @@ func (m *Manager) Delete(name, mode, confirm string) error {
 			return undo(fmt.Errorf("detaching: %w", err))
 		}
 	case "purge":
-		if err := m.DropDB(p); err != nil {
-			return undo(fmt.Errorf("dropping the database: %w", err))
+		if p.Meta.DB != "" {
+			if err := m.DropDB(p); err != nil {
+				return undo(fmt.Errorf("dropping the database: %w", err))
+			}
 		}
 		if err := os.RemoveAll(p.Root); err != nil {
 			return undo(fmt.Errorf("deleting %s: %w", p.Root, err))

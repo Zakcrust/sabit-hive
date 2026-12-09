@@ -19,6 +19,7 @@ type Item struct {
 	Title      string   `json:"title"`
 	Req        string   `json:"req"`
 	Size       string   `json:"size"`
+	Kind       string   `json:"kind"`
 	Stage      string   `json:"stage"`
 	Owner      string   `json:"owner"`
 	Status     string   `json:"status"`
@@ -130,7 +131,7 @@ func parseItem(path string, b []byte) Item {
 	fm := frontMatter(text)
 	sum := sha256.Sum256(b)
 	return Item{
-		ID: fm["id"], Title: fm["title"], Req: fm["req"], Size: fm["size"],
+		ID: fm["id"], Title: fm["title"], Req: fm["req"], Size: fm["size"], Kind: fm["kind"],
 		Stage: fm["stage"], Owner: fm["owner"], Status: fm["status"],
 		Escalation: fm["escalation"], BlockedBy: blockerID.FindAllString(fm["blocked_by"], -1), Path: path, Hash: hex.EncodeToString(sum[:8]),
 		Handoffs: tableRows(text, "Handoff log"), Questions: tableRows(text, "Questions"),

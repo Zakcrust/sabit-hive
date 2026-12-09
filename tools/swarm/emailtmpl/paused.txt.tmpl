@@ -1,0 +1,9 @@
+{{.Project}} is paused{{if .Code}} ({{.Code}}){{end}}. No agent runs until you resume it.
+
+{{.Summary}}
+
+How to continue
+{{if .Link}}- Monitor: {{.Link}} (fix the cause, then Resume)
+{{end}}- Telegram: /resume
+
+Raised {{.Time}}.

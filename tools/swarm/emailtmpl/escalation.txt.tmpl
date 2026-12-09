@@ -1,0 +1,14 @@
+{{.Project}}: {{if .Item}}{{.Item}}{{else}}a goal{{end}} needs your decision{{if .Code}} ({{.Code}}){{end}}.
+
+{{.Summary}}
+{{if .Title}}
+Item:    {{.Item}}, {{.Title}}
+Stage:   {{.Stage}}{{if .Pipeline}} ({{.Pipeline}}){{end}}
+Owner:   {{.Owner}}{{end}}{{if .LastHandoff}}
+Last handoff: {{.LastHandoff}}{{end}}
+
+How to answer
+{{if .Link}}- Monitor: {{.Link}}
+{{end}}{{if .Item}}- Telegram: /reply {{.Item}} <your answer>
+{{end}}
+Raised {{.Time}}.

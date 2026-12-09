@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -1201,5 +1202,545 @@ func TestBlockedByHoldsMockupAndLaterStages(t *testing.T) {
 	}
 	if got := parseItem("x.md", []byte("---\nid: BL-017\nblocked_by: [BL-016, BL-015]\n---\n")).BlockedBy; len(got) != 2 {
 		t.Errorf("blocked_by parse: %v", got)
+	}
+}
+
+func TestPatchGoalSkipsTheFullCycle(t *testing.T) {
+	root := repo(t)
+	s := startSched(t, root, defaultConfig(), "happy")
+	name, err := s.AddGoalMode("Move the save button to the right of the form", modePatch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	drive(t, s, 4)
+	it := status(t, root)
+	if it.Kind != modePatch || it.Stage != "done" || it.Status != "done" || it.Size != "S" {
+		t.Fatalf("patch item: %+v", it)
+	}
+	if !strings.HasPrefix(it.Title, "Move the save button") {
+		t.Fatalf("title %q", it.Title)
+	}
+	agents := map[string]bool{}
+	for _, e := range s.Hub.Since(0, 0) {
+		switch e.Kind {
+		case "run_start":
+			agents[e.Agent] = true
+		case "escalation":
+			t.Fatalf("patch bothered the user: %+v", e)
+		}
+	}
+	if len(agents) != 2 || !agents["swarm-frontend"] || !agents["swarm-qa"] {
+		t.Fatalf("only the developer and QA should run, got %v", agents)
+	}
+	goal, _ := os.ReadFile(filepath.Join(root, "docs", "backlog", "goals", name))
+	if fm := frontMatter(string(goal)); fm["status"] != "planned" || fm["mode"] != modePatch || !strings.Contains(fm["items"], "BL-001") {
+		t.Fatalf("goal file: %v", fm)
+	}
+	if issues := validateBacklog("BL-001.md", mustRead(t, filepath.Join(root, it.Path))); len(issues) > 0 {
+		t.Fatalf("patch item invalid: %v", issues)
+	}
+}
+
+func mustRead(t *testing.T, p string) string {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestGoalModeDefaultsToSpecAndRejectsUnknown(t *testing.T) {
+	root := repo(t)
+	s := startSched(t, root, defaultConfig(), "happy")
+	if _, err := s.AddGoalMode("x", "chore"); err == nil {
+		t.Fatal("unknown mode accepted")
+	}
+	name, err := s.AddGoal("Build a thing")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := goalMode(root, filepath.Join("docs", "backlog", "goals", name)); got != modeSpec {
+		t.Fatalf("mode %q", got)
+	}
+	if gs := loadGoals(root); len(gs) != 1 || gs[0].Mode != modeSpec {
+		t.Fatalf("goals %+v", gs)
+	}
+}
+
+func TestPickPatchOwner(t *testing.T) {
+	both := map[string]bool{"swarm-frontend": true, "swarm-backend": true, "swarm-po": true}
+	cases := []struct {
+		text  string
+		roles map[string]bool
+		want  string
+	}{
+		{"Move the save button to the right", both, "swarm-frontend"},
+		{"Fix the 500 on the users endpoint query", both, "swarm-backend"},
+		{"Something vague", both, "swarm-frontend"},
+		{"Fix the users endpoint", map[string]bool{"swarm-frontend": true, "swarm-po": true}, "swarm-frontend"},
+		{"Move the button", map[string]bool{"swarm-po": true}, "swarm-po"},
+	}
+	for _, c := range cases {
+		if got := pickPatchOwner(c.text, c.roles); got != c.want {
+			t.Errorf("%q: got %s want %s", c.text, got, c.want)
+		}
+	}
+}
+
+func TestValidateKind(t *testing.T) {
+	item := func(kind, stage string) string {
+		return "---\nid: BL-001\nkind: " + kind + "\nstage: " + stage + "\nowner: swarm-qa\nstatus: ready\n---\n"
+	}
+	if v := validateBacklog("BL-001.md", item("patch", "verify")); len(v) != 0 {
+		t.Fatalf("valid patch rejected: %v", v)
+	}
+	if v := validateBacklog("BL-001.md", item("spec", "uat")); len(v) != 0 {
+		t.Fatalf("valid spec rejected: %v", v)
+	}
+	if v := validateBacklog("BL-001.md", item("patch", "uat")); len(v) != 1 || !strings.Contains(v[0], "kind patch") {
+		t.Fatalf("patch at uat: %v", v)
+	}
+	if v := validateBacklog("BL-001.md", item("chore", "build")); len(v) != 1 || !strings.Contains(v[0], "chore") {
+		t.Fatalf("unknown kind: %v", v)
+	}
+}
+
+func TestPatchGuidanceOnlyForPatchItems(t *testing.T) {
+	spec := Item{Stage: "build", Owner: "swarm-frontend", Status: "ready"}
+	if g := patchGuidance(spec, Action{Mode: "work"}); g != "" {
+		t.Fatalf("spec item got patch rules: %q", g)
+	}
+	p := spec
+	p.Kind = modePatch
+	if g := patchGuidance(p, Action{Mode: "work"}); !strings.Contains(g, "needs spec mode:") {
+		t.Fatalf("missing escape hatch: %q", g)
+	}
+	p.Stage = "verify"
+	if g := patchGuidance(p, Action{Mode: "work"}); !strings.Contains(g, "make verify STRICT=1") {
+		t.Fatalf("missing QA rule: %q", g)
+	}
+}
+
+func TestSplitGoalMode(t *testing.T) {
+	modes := []string{"spec", "patch"}
+	for in, want := range map[string][2]string{
+		"patch fix the button": {"patch", "fix the button"},
+		"Patch fix":            {"patch", "fix"},
+		"spec build a thing":   {"spec", "build a thing"},
+		"patching is fun":      {"", "patching is fun"},
+		"build a thing":        {"", "build a thing"},
+		"patch":                {"patch", ""},
+	} {
+		if m, d := splitGoalMode(in, modes); m != want[0] || d != want[1] {
+			t.Errorf("%q: got %q %q", in, m, d)
+		}
+	}
+}
+
+func TestBuiltInPresetKeepsTheOriginalPipelines(t *testing.T) {
+	p := defaultPreset()
+	want := "spec,mockup,api,build,verify,uat,userdocs,done"
+	if got := strings.Join(p.pipeline("spec").Stages, ","); got != want {
+		t.Fatalf("spec stages %s", got)
+	}
+	if got := strings.Join(p.pipeline("patch").Stages, ","); got != "build,verify,done" {
+		t.Fatalf("patch stages %s", got)
+	}
+	if p.Router != "swarm-po" || p.Executor != "swarm-master" || p.ReviewGate == nil || p.ReviewGate.Stage != "mockup" || p.ReviewGate.Role != "swarm-ux" || p.BlockersFrom != "mockup" {
+		t.Fatalf("roles or gate changed: %+v", p)
+	}
+	if !p.Database || len(p.Setup) != 2 || p.Template != "." || p.KiroAgents != ".kiro/agents" {
+		t.Fatalf("project creation changed: %+v", p)
+	}
+}
+
+func TestPresetValidation(t *testing.T) {
+	good := func() *Preset {
+		return &Preset{Name: "demo-preset", Title: "Demo", Template: "template", KiroAgents: "agents", Router: "swarm-lead", DefaultPipeline: "flow",
+			Pipelines: []*Pipeline{{Name: "flow", Title: "Flow", Stages: []string{"a", "done"}, Plan: "router", PlanTask: "plan {{goal}}"}}}
+	}
+	if err := good().validate(); err != nil {
+		t.Fatalf("good preset rejected: %v", err)
+	}
+	cases := map[string]func(p *Preset){
+		"bad name":                func(p *Preset) { p.Name = "Bad_Name" },
+		"no router":               func(p *Preset) { p.Router = "" },
+		"default missing":         func(p *Preset) { p.DefaultPipeline = "nope" },
+		"one stage":               func(p *Preset) { p.Pipelines[0].Stages = []string{"done"} },
+		"does not end with done":  func(p *Preset) { p.Pipelines[0].Stages = []string{"a", "b"} },
+		"router without task":     func(p *Preset) { p.Pipelines[0].PlanTask = "" },
+		"unknown plan":            func(p *Preset) { p.Pipelines[0].Plan = "magic" },
+		"direct without start":    func(p *Preset) { p.Pipelines[0].Plan = "direct" },
+		"gate stage unknown":      func(p *Preset) { p.ReviewGate = &ReviewGate{Stage: "zzz", Role: "swarm-x"} },
+		"gate check unknown":      func(p *Preset) { p.ReviewGate = &ReviewGate{Stage: "a", Role: "swarm-x", Check: "vibes"} },
+		"blockersFrom unknown":    func(p *Preset) { p.BlockersFrom = "zzz" },
+		"duplicate pipeline name": func(p *Preset) { p.Pipelines = append(p.Pipelines, p.Pipelines[0]) },
+		"empty setup step":        func(p *Preset) { p.Setup = [][]string{{}} },
+		"two default owners": func(p *Preset) {
+			p.Pipelines[0].Plan = "direct"
+			p.Pipelines[0].Start = &PipelineStart{Stage: "a", Owners: []OwnerRule{{Role: "x", Default: true}, {Role: "y", Default: true}}}
+		},
+	}
+	for name, mutate := range cases {
+		p := good()
+		mutate(p)
+		if err := p.validate(); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// legacyProject writes a project the way the hive did before presets: swarm.project.json has no preset field and
+// .kiro/agents is a link to the hive's own agents folder.
+func legacyProject(t *testing.T, m *Manager, name string) string {
+	t.Helper()
+	p, err := m.Create(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.stop(p)
+	meta := filepath.Join(p.Root, "swarm.project.json")
+	b, _ := os.ReadFile(meta)
+	var raw map[string]any
+	if err := json.Unmarshal(b, &raw); err != nil {
+		t.Fatal(err)
+	}
+	delete(raw, "preset")
+	nb, _ := json.Marshal(raw)
+	if err := os.WriteFile(meta, nb, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p.Root
+}
+
+func TestProjectWithoutAPresetStillRuns(t *testing.T) {
+	m := testManager(t)
+	root := legacyProject(t, m, "old-app")
+	link, err := os.Readlink(filepath.Join(root, ".kiro", "agents"))
+	if err != nil || link != filepath.Join(m.Hive, ".kiro", "agents") {
+		t.Fatalf("agents link %q %v", link, err)
+	}
+	if strings.Contains(mustRead(t, filepath.Join(root, "swarm.project.json")), "preset") {
+		t.Fatal("fixture still names a preset")
+	}
+
+	m2 := newManager(context.Background(), m.Hive, m.Cfg, false)
+	m2.Setup = func(*Project) error { return nil }
+	if err := m2.Load(); err != nil {
+		t.Fatal(err)
+	}
+	p := m2.Get("old-app")
+	if p == nil || p.S.P.Name != defaultPresetName {
+		t.Fatalf("legacy project not loaded as software-engineering: %+v", p)
+	}
+	if after := mustRead(t, filepath.Join(root, "swarm.project.json")); strings.Contains(after, "preset") {
+		t.Fatal("the hive rewrote the project's swarm.project.json")
+	}
+	if got := m2.Info(); len(got) != 1 || got[0].Preset != defaultPresetName {
+		t.Fatalf("info %+v", got)
+	}
+	if len(p.S.Roles) < 8 {
+		t.Fatalf("agents not found through the old link: %v", p.S.Roles)
+	}
+	m2.stop(p)
+
+	// a spec goal goes to done and a patch goal takes the short path, on the legacy project
+	s := newSched(root, defaultConfig(), p.S.Hub, m.NewRunner(root))
+	s.Roles = p.S.Roles
+	if _, err := s.AddGoal("Build a thing"); err != nil {
+		t.Fatal(err)
+	}
+	drive(t, s, 12)
+	items, _ := loadItems(root)
+	if len(items) != 1 || items[0].Status != "done" || items[0].Stage != "done" {
+		t.Fatalf("spec goal: %+v", items)
+	}
+	if _, err := s.AddGoalMode("Move the save button to the right", "patch"); err != nil {
+		t.Fatal(err)
+	}
+	drive(t, s, 4)
+	items, _ = loadItems(root)
+	if len(items) != 2 || items[1].Kind != "patch" || items[1].Status != "done" {
+		t.Fatalf("patch goal: %+v", items)
+	}
+}
+
+func TestUnknownPresetSkipsOnlyThatProject(t *testing.T) {
+	m := testManager(t)
+	good := legacyProject(t, m, "fine-app")
+	bad := legacyProject(t, m, "odd-app")
+	b, _ := os.ReadFile(filepath.Join(bad, "swarm.project.json"))
+	b = []byte(strings.Replace(string(b), "{", `{"preset":"does-not-exist",`, 1))
+	if err := os.WriteFile(filepath.Join(bad, "swarm.project.json"), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m2 := newManager(context.Background(), m.Hive, m.Cfg, true)
+	if err := m2.Load(); err != nil {
+		t.Fatalf("one bad preset must not stop the hive: %v", err)
+	}
+	if m2.Get("fine-app") == nil || m2.Get("odd-app") != nil {
+		t.Fatalf("loaded: fine=%v odd=%v", m2.Get("fine-app") != nil, m2.Get("odd-app") != nil)
+	}
+	_ = good
+}
+
+// researchHive is a throwaway hive with one non-software preset: no database, its own template and agents.
+func researchHive(t *testing.T) string {
+	t.Helper()
+	hive := t.TempDir()
+	write := func(rel, body string) {
+		p := filepath.Join(hive, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("presets/research/preset.json", `{
+  "name": "research", "title": "Research", "description": "Briefs and reports.",
+  "template": "presets/research/template", "kiroAgents": "presets/research/agents",
+  "database": false, "setup": [],
+  "router": "swarm-lead", "defaultPipeline": "report",
+  "pipelines": [
+    {"name": "report", "title": "Report", "stages": ["brief","research","review","done"], "plan": "router", "planTask": "Plan {{goal}} in {{autonomy}} mode."},
+    {"name": "quick", "title": "Quick answer", "stages": ["research","done"], "plan": "direct",
+     "start": {"stage": "research", "size": "S", "owners": [{"role": "swarm-analyst", "default": true, "keywords": ["market"]}, {"role": "swarm-writer", "keywords": ["post","article"]}]}}
+  ]}`)
+	for _, r := range []string{"swarm-lead", "swarm-analyst", "swarm-writer"} {
+		write("presets/research/template/.agents/agents/"+r+"/agent.md", "---\nname: "+r+"\n---\n")
+		write("presets/research/agents/"+r+".json", `{"name":"`+r+`"}`)
+	}
+	write("presets/research/template/AGENTS.md", "# Research project\n")
+	write("presets/research/template/docs/backlog/_template.md", mustRead(t, "../../docs/backlog/_template.md"))
+	write("presets/research/template/node_modules/skip/me.js", "x")
+	write("tools/should-not-copy.txt", "x")
+	return hive
+}
+
+func TestCreateProjectFromAnotherPreset(t *testing.T) {
+	hive := researchHive(t)
+	fake, _ := filepath.Abs("testdata/fake-agy.py")
+	t.Setenv("SWARM_AGY_BIN", fake)
+	t.Setenv("FAKE_SCENARIO", "happy")
+	cfg := defaultConfig()
+	cfg.ProjectsDir = filepath.Join(t.TempDir(), "projects")
+	m := newManager(context.Background(), hive, cfg, false)
+	m.PGDir = filepath.Join(t.TempDir(), "pg-must-stay-unused")
+	var setups atomic.Int32
+	m.Setup = func(*Project) error { setups.Add(1); return nil }
+
+	if _, err := m.CreateWith("nope-app", "missing"); err == nil {
+		t.Fatal("unknown preset accepted")
+	}
+	if _, err := os.Stat(filepath.Join(cfg.ProjectsDir, "nope-app")); err == nil {
+		t.Fatal("a failed create left a folder behind")
+	}
+	p, err := m.CreateWith("study", "research")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.stop(p)
+	for _, rel := range []string{"AGENTS.md", "docs/backlog/_template.md", "swarm.project.json", "swarm.config.json", "README.md", ".git"} {
+		if _, err := os.Lstat(filepath.Join(p.Root, rel)); err != nil {
+			t.Errorf("missing %s", rel)
+		}
+	}
+	for _, rel := range []string{".env", "tools", "node_modules", "presets"} {
+		if _, err := os.Lstat(filepath.Join(p.Root, rel)); err == nil {
+			t.Errorf("%s must not be in a research project", rel)
+		}
+	}
+	if _, err := os.Stat(m.PGDir); err == nil {
+		t.Error("a preset without a database touched the shared Postgres settings")
+	}
+	if p.Meta.Preset != "research" || p.Meta.DB != "" || !strings.Contains(mustRead(t, filepath.Join(p.Root, "swarm.project.json")), `"preset": "research"`) {
+		t.Fatalf("meta %+v", p.Meta)
+	}
+	if link, _ := os.Readlink(filepath.Join(p.Root, ".kiro", "agents")); link != filepath.Join(hive, "presets", "research", "agents") {
+		t.Fatalf("agents link %q", link)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for setups.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if n := setups.Load(); n != 1 {
+		t.Fatalf("setup ran %d times", n)
+	}
+	if !p.S.Roles["swarm-lead"] || p.S.Roles["swarm-po"] || p.S.P.Router != "swarm-lead" {
+		t.Fatalf("roles %v router %s", p.S.Roles, p.S.P.Router)
+	}
+
+	// a direct pipeline of another preset plans one item at its own start stage with its own owner rule
+	p.S.Resume()
+	if _, err := p.S.AddGoalMode("Size the market for e-bikes", "quick"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.S.AddGoalMode("x", "patch"); err == nil || !strings.Contains(err.Error(), "report or quick") {
+		t.Fatalf("a pipeline of another preset was accepted: %v", err)
+	}
+	p.S.planDirect(filepath.Join("docs", "backlog", "goals", loadGoals(p.Root)[0].File), p.S.P.pipeline("quick"))
+	items, _ := loadItems(p.Root)
+	if len(items) != 1 || items[0].Kind != "quick" || items[0].Stage != "research" || items[0].Owner != "swarm-analyst" {
+		t.Fatalf("planned item %+v", items)
+	}
+	if v := p.S.P.validateBacklog("BL-001.md", mustRead(t, filepath.Join(p.Root, items[0].Path))); len(v) != 0 {
+		t.Fatalf("planned item invalid: %v", v)
+	}
+	if v := p.S.P.validateBacklog("BL-002.md", "---\nid: BL-002\nkind: quick\nstage: brief\nowner: swarm-lead\nstatus: ready\n---\n"); len(v) != 1 {
+		t.Fatalf("stage outside the pipeline: %v", v)
+	}
+	if v := p.S.P.validateBacklog("BL-002.md", "---\nid: BL-002\nstage: spec\nowner: swarm-lead\nstatus: ready\n---\n"); len(v) != 1 {
+		t.Fatalf("software stage accepted in a research project: %v", v)
+	}
+}
+
+func TestPresetsEndpoint(t *testing.T) {
+	m := testManager(t)
+	srv := &Server{M: m, Loopback: true}
+	r := httptest.NewRequest("GET", "/api/presets", nil)
+	r.Host = "localhost:1"
+	w := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(w, r)
+	var out struct {
+		Default string
+		Presets []Preset
+	}
+	names := map[string]bool{}
+	for _, p := range out.Presets {
+		names[p.Name] = true
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatalf("%d %v", w.Code, err)
+	}
+	for _, p := range out.Presets {
+		names[p.Name] = true
+	}
+	if out.Default != defaultPresetName || !names[defaultPresetName] || !names["content-studio"] {
+		t.Fatalf("default %q presets %v", out.Default, names)
+	}
+}
+
+func TestContentStudioPreset(t *testing.T) {
+	hive, _ := filepath.Abs(hiveRepo)
+	p, err := loadPreset(hive, "content-studio")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(p.allStages(), ","); got != "research,analysis,script,storyboard,build,review,done" {
+		t.Fatalf("stage order %s", got)
+	}
+	if p.Database || p.Router != "swarm-editor" || p.ReviewGate != nil || p.Executor != "" || p.DefaultPipeline != "video" {
+		t.Fatalf("preset %+v", p)
+	}
+	// every owner and router the pipelines name has a Kiro agent definition and a prompt
+	roles := map[string]bool{p.Router: true}
+	for _, pl := range p.Pipelines {
+		if pl.Start != nil {
+			for _, o := range pl.Start.Owners {
+				roles[o.Role] = true
+			}
+		}
+	}
+	for _, r := range []string{"swarm-researcher", "swarm-analyst", "swarm-writer", "swarm-producer", "swarm-reviewer"} {
+		roles[r] = true
+	}
+	for r := range roles {
+		for _, f := range []string{"agents/" + r + ".json", "agents/prompts/" + r + ".md", "template/.agents/agents/" + r + "/agent.md"} {
+			if _, err := os.Stat(filepath.Join(hive, "presets", "content-studio", f)); err != nil {
+				t.Errorf("%s: %v", r, err)
+			}
+		}
+		var def struct {
+			Name   string `json:"name"`
+			Prompt string `json:"prompt"`
+		}
+		if err := json.Unmarshal([]byte(mustRead(t, filepath.Join(hive, "presets", "content-studio", "agents", r+".json"))), &def); err != nil || def.Name != r || def.Prompt != "file://./prompts/"+r+".md" {
+			t.Errorf("%s definition: %+v %v", r, def, err)
+		}
+	}
+	tpl := parseItem("t.md", []byte(mustRead(t, filepath.Join(hive, "presets", "content-studio", "template", "docs", "backlog", "_template.md"))))
+	if tpl.Kind != "video" || tpl.Stage != "research" || tpl.Owner != "swarm-editor" || len(tpl.Handoffs) != 0 {
+		t.Fatalf("backlog template %+v", tpl)
+	}
+	for _, pl := range p.Pipelines {
+		if !contains(pl.Stages, "done") {
+			t.Fatal(pl.Name)
+		}
+	}
+	// routing: stage owners run in work mode, a revise review gets the pipeline's own rules
+	r := map[string]bool{"swarm-researcher": true, "swarm-producer": true, "swarm-reviewer": true, "swarm-editor": true}
+	if a := p.decide(Item{Kind: "video", Stage: "research", Owner: "swarm-researcher", Status: "ready"}, defaultConfig(), r); a.Kind != "run" || a.Agent != "swarm-researcher" || a.Mode != "work" {
+		t.Fatalf("decide %+v", a)
+	}
+	if a := p.decide(Item{Kind: "video", Stage: "review", Owner: "swarm-editor", Status: "needs-review"}, defaultConfig(), r); a.Agent != "swarm-editor" || a.Mode != "approve" {
+		t.Fatalf("editor approval %+v", a)
+	}
+	rev := Item{Kind: "revise", Stage: "build", Owner: "swarm-producer", Status: "ready"}
+	if g := p.guidance(rev, Action{Mode: "work"}); !strings.Contains(g, "needs full video:") {
+		t.Fatalf("revise build rules: %q", g)
+	}
+	rev.Stage = "review"
+	if g := p.guidance(rev, Action{Mode: "work"}); !strings.Contains(g, "independent reviewer") {
+		t.Fatalf("revise review rules: %q", g)
+	}
+	if g := p.guidance(Item{Kind: "video", Stage: "build"}, Action{Mode: "work"}); g != "" {
+		t.Fatalf("a video item got revise rules: %q", g)
+	}
+}
+
+func TestContentStudioProjectIsCreatedFromTheRealPreset(t *testing.T) {
+	m := testManager(t)
+	m.PGDir = filepath.Join(t.TempDir(), "pg-must-stay-unused")
+	ranCh := make(chan *Preset, 1)
+	m.Setup = func(p *Project) error { ranCh <- p.Preset; return nil }
+	p, err := m.CreateWith("clip-shop", "content-studio")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.stop(p)
+	for _, rel := range []string{"AGENTS.md", ".agents/docs/content-workflow.md", ".agents/workflows/build.md", ".agents/skills/antislop-copywriting/SKILL.md", "docs/backlog/_template.md", "docs/briefs/.gitkeep", ".gitignore"} {
+		if _, err := os.Stat(filepath.Join(p.Root, rel)); err != nil {
+			t.Errorf("missing %s", rel)
+		}
+	}
+	for _, rel := range []string{".env", "backend", "frontend", "Makefile", "tools", "presets"} {
+		if _, err := os.Lstat(filepath.Join(p.Root, rel)); err == nil {
+			t.Errorf("%s leaked into a content project", rel)
+		}
+	}
+	if _, err := os.Stat(m.PGDir); err == nil {
+		t.Error("the shared Postgres was touched")
+	}
+	want := map[string]bool{"swarm-editor": true, "swarm-researcher": true, "swarm-analyst": true, "swarm-writer": true, "swarm-producer": true, "swarm-reviewer": true}
+	if len(p.S.Roles) != len(want) {
+		t.Fatalf("roles %v", p.S.Roles)
+	}
+	for r := range want {
+		if !p.S.Roles[r] {
+			t.Errorf("no role %s", r)
+		}
+	}
+	var ran *Preset
+	select {
+	case ran = <-ranCh:
+	case <-time.After(5 * time.Second):
+	}
+	if ran == nil || len(ran.Setup) != 2 || ran.Setup[0][0] != "sh" || !strings.Contains(ran.Setup[0][2], "create-video") {
+		t.Fatalf("setup steps %+v", ran)
+	}
+	// a revise goal becomes one item for the producer, at the build stage
+	p.S.Resume()
+	if _, err := p.S.AddGoalMode("Make the title in scene 2 larger", "revise"); err != nil {
+		t.Fatal(err)
+	}
+	p.S.planDirect(filepath.Join("docs", "backlog", "goals", loadGoals(p.Root)[0].File), p.S.P.pipeline("revise"))
+	items, _ := loadItems(p.Root)
+	if len(items) != 1 || items[0].Kind != "revise" || items[0].Stage != "build" || items[0].Owner != "swarm-producer" || !strings.Contains(mustRead(t, filepath.Join(p.Root, items[0].Path)), "Make the title in scene 2 larger") {
+		t.Fatalf("revise item %+v", items)
+	}
+	if v := p.S.P.validateBacklog("BL-001.md", mustRead(t, filepath.Join(p.Root, items[0].Path))); len(v) != 0 {
+		t.Fatalf("revise item invalid: %v", v)
 	}
 }

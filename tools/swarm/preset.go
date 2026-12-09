@@ -1,0 +1,312 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+)
+
+// A preset is a kind of work the hive can run: its pipelines (stage lists), the roles that route and execute,
+// the review gate, how a project is created (template, setup, database). The scheduler holds no stage names or
+// role names of its own; it reads them from the project's preset. presets/<name>/preset.json is the definition.
+
+const defaultPresetName = "software-engineering"
+
+// legacyPreset is what a project without a "preset" field in swarm.project.json uses.
+const legacyPreset = defaultPresetName
+
+var pipelineName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
+var presetName = regexp.MustCompile(`^[a-z][a-z0-9-]{1,38}[a-z0-9]$`)
+
+type OwnerRule struct {
+	Role     string   `json:"role"`
+	Default  bool     `json:"default,omitempty"`
+	Keywords []string `json:"keywords,omitempty"`
+}
+
+type PipelineStart struct {
+	Stage  string      `json:"stage"`
+	Size   string      `json:"size"`
+	Owners []OwnerRule `json:"owners"`
+}
+
+// Pipeline is one way through the work. Plan "router": the router agent plans a goal into items (PlanTask).
+// Plan "direct": the scheduler writes one item at Start without running an agent.
+type Pipeline struct {
+	Name     string            `json:"name"`
+	Title    string            `json:"title"`
+	Hint     string            `json:"hint,omitempty"`
+	Stages   []string          `json:"stages"`
+	Plan     string            `json:"plan"`
+	PlanTask string            `json:"planTask,omitempty"`
+	Start    *PipelineStart    `json:"start,omitempty"`
+	Guidance map[string]string `json:"guidance,omitempty"`
+}
+
+// ReviewGate holds every finished batch at Stage for the user (E8). Check names an extra gate on the batch;
+// "design-research" is the only one and may be left empty.
+type ReviewGate struct {
+	Stage string `json:"stage"`
+	Role  string `json:"role"`
+	Check string `json:"check,omitempty"`
+}
+
+type Preset struct {
+	Name            string      `json:"name"`
+	Title           string      `json:"title"`
+	Description     string      `json:"description"`
+	Template        string      `json:"template"`   // folder copied into a new project, relative to the hive; "." is the hive itself
+	KiroAgents      string      `json:"kiroAgents"` // folder linked as the project's .kiro/agents, relative to the hive
+	Database        bool        `json:"database"`   // the project gets a database in the shared Postgres
+	Setup           [][]string  `json:"setup"`      // commands run in a new project, in order
+	Router          string      `json:"router"`     // plans goals, answers questions, approves
+	Executor        string      `json:"executor"`   // carries out the user's reply to an escalation; may be empty
+	ReviewGate      *ReviewGate `json:"reviewGate,omitempty"`
+	BlockersFrom    string      `json:"blockersFrom,omitempty"` // blocked_by is enforced from this stage on
+	DefaultPipeline string      `json:"defaultPipeline"`
+	Pipelines       []*Pipeline `json:"pipelines"`
+}
+
+func (p *Preset) pipeline(name string) *Pipeline {
+	for _, pl := range p.Pipelines {
+		if pl.Name == name {
+			return pl
+		}
+	}
+	return nil
+}
+
+func (p *Preset) defPipeline() *Pipeline { return p.pipeline(p.DefaultPipeline) }
+
+// pipelineNames lists pipelines in the order the preset declares them.
+func (p *Preset) pipelineNames() []string {
+	out := make([]string, len(p.Pipelines))
+	for i, pl := range p.Pipelines {
+		out[i] = pl.Name
+	}
+	return out
+}
+
+// pipelineOf is the pipeline an item runs in. An item without a kind, or with an unknown one, uses the default.
+func (p *Preset) pipelineOf(it Item) *Pipeline {
+	if pl := p.pipeline(it.Kind); pl != nil {
+		return pl
+	}
+	return p.defPipeline()
+}
+
+// allStages is every stage any pipeline uses. The default pipeline sets the order; a stage only another pipeline
+// has goes right after the stage before it in that pipeline, so the monitor's rail reads in work order.
+func (p *Preset) allStages() []string {
+	return mergeStages(p.defPipeline().Stages, p.Pipelines)
+}
+
+func mergeStages(base []string, pipelines []*Pipeline) []string {
+	out := append([]string{}, base...)
+	at := func(s string) int {
+		for i, x := range out {
+			if x == s {
+				return i
+			}
+		}
+		return -1
+	}
+	for _, pl := range pipelines {
+		for i, s := range pl.Stages {
+			if at(s) >= 0 {
+				continue
+			}
+			pos := len(out)
+			if i > 0 {
+				if j := at(pl.Stages[i-1]); j >= 0 {
+					pos = j + 1
+				}
+			}
+			out = append(out[:pos], append([]string{s}, out[pos:]...)...)
+		}
+	}
+	return out
+}
+
+// stageIndex is the position of a stage in the default pipeline, or -1.
+func (p *Preset) stageIndex(stage string) int {
+	for i, s := range p.defPipeline().Stages {
+		if s == stage {
+			return i
+		}
+	}
+	return -1
+}
+
+func (p *Preset) validate() error {
+	if !presetName.MatchString(p.Name) {
+		return fmt.Errorf("name %q must be lowercase letters, digits and hyphens", p.Name)
+	}
+	if p.Title == "" || p.Template == "" || p.KiroAgents == "" || p.Router == "" {
+		return fmt.Errorf("title, template, kiroAgents and router are required")
+	}
+	if len(p.Pipelines) == 0 {
+		return fmt.Errorf("at least one pipeline is required")
+	}
+	names := map[string]bool{}
+	for _, pl := range p.Pipelines {
+		if !pipelineName.MatchString(pl.Name) {
+			return fmt.Errorf("pipeline name %q is invalid", pl.Name)
+		}
+		if names[pl.Name] {
+			return fmt.Errorf("pipeline %q is declared twice", pl.Name)
+		}
+		names[pl.Name] = true
+		if len(pl.Stages) < 2 || pl.Stages[len(pl.Stages)-1] != "done" {
+			return fmt.Errorf("pipeline %q needs at least two stages and must end with done", pl.Name)
+		}
+		switch pl.Plan {
+		case "router":
+			if strings.TrimSpace(pl.PlanTask) == "" {
+				return fmt.Errorf("pipeline %q: plan router needs planTask", pl.Name)
+			}
+		case "direct":
+			if pl.Start == nil || !contains(pl.Stages, pl.Start.Stage) || len(pl.Start.Owners) == 0 {
+				return fmt.Errorf("pipeline %q: plan direct needs start with a stage of the pipeline and owners", pl.Name)
+			}
+			defaults := 0
+			for _, o := range pl.Start.Owners {
+				if o.Default {
+					defaults++
+				}
+			}
+			if defaults != 1 {
+				return fmt.Errorf("pipeline %q: exactly one start owner must be the default", pl.Name)
+			}
+		default:
+			return fmt.Errorf("pipeline %q: plan must be router or direct", pl.Name)
+		}
+	}
+	if p.defPipeline() == nil {
+		return fmt.Errorf("defaultPipeline %q is not declared", p.DefaultPipeline)
+	}
+	if g := p.ReviewGate; g != nil {
+		if g.Role == "" || !contains(p.allStages(), g.Stage) {
+			return fmt.Errorf("reviewGate needs a role and a stage some pipeline uses")
+		}
+		if g.Check != "" && g.Check != "design-research" {
+			return fmt.Errorf("reviewGate check %q is unknown", g.Check)
+		}
+	}
+	if p.BlockersFrom != "" && p.stageIndex(p.BlockersFrom) < 0 {
+		return fmt.Errorf("blockersFrom %q is not a stage of the default pipeline", p.BlockersFrom)
+	}
+	for _, step := range p.Setup {
+		if len(step) == 0 {
+			return fmt.Errorf("a setup step is empty")
+		}
+	}
+	return nil
+}
+
+// loadPreset reads presets/<name>/preset.json from the hive.
+func loadPreset(hive, name string) (*Preset, error) {
+	if !presetName.MatchString(name) {
+		return nil, fmt.Errorf("bad preset name %q", name)
+	}
+	b, err := os.ReadFile(filepath.Join(hive, "presets", name, "preset.json"))
+	if err != nil {
+		return nil, err
+	}
+	var p Preset
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&p); err != nil {
+		return nil, fmt.Errorf("presets/%s/preset.json: %w", name, err)
+	}
+	if p.Name != name {
+		return nil, fmt.Errorf("presets/%s/preset.json: name is %q, the folder is %q", name, p.Name, name)
+	}
+	if err := p.validate(); err != nil {
+		return nil, fmt.Errorf("presets/%s/preset.json: %w", name, err)
+	}
+	return &p, nil
+}
+
+// listPresets returns every valid preset in the hive, sorted by name. Invalid ones are returned as errors by name.
+func listPresets(hive string) ([]*Preset, map[string]error) {
+	ents, _ := os.ReadDir(filepath.Join(hive, "presets"))
+	var out []*Preset
+	bad := map[string]error{}
+	for _, e := range ents {
+		if !e.IsDir() {
+			continue
+		}
+		p, err := loadPreset(hive, e.Name())
+		if err != nil {
+			bad[e.Name()] = err
+			continue
+		}
+		out = append(out, p)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, bad
+}
+
+// hiveDir is where defaultPreset reads the built-in preset. main sets it to the repository root.
+var hiveDir = "../.."
+
+var (
+	defaultOnce   sync.Once
+	defaultLoaded *Preset
+)
+
+// defaultPreset is the software-engineering preset. A Sched starts with it until the Manager gives it the
+// project's own, so a Sched built without a Manager (tests, older callers) behaves as it always did.
+func defaultPreset() *Preset {
+	defaultOnce.Do(func() {
+		p, err := loadPreset(hiveDir, defaultPresetName)
+		if err != nil {
+			panic(fmt.Sprintf("the built-in preset cannot be loaded from %s: %v", hiveDir, err))
+		}
+		defaultLoaded = p
+	})
+	return defaultLoaded
+}
+
+// pickOwner chooses who starts a directly planned item. The rule with the most keyword matches wins, a tie goes to
+// the default rule. A role that does not exist falls back to the default, then to any existing owner, then to the router.
+func (p *Preset) pickOwner(text string, rules []OwnerRule, roles map[string]bool) string {
+	var best *OwnerRule
+	bestScore := -1
+	for i := range rules {
+		r := &rules[i]
+		score := 0
+		if len(r.Keywords) > 0 {
+			q := make([]string, len(r.Keywords))
+			for j, k := range r.Keywords {
+				q[j] = regexp.QuoteMeta(k)
+			}
+			score = len(regexp.MustCompile(`(?i)\b(`+strings.Join(q, "|")+`)\b`).FindAllString(text, -1))
+		}
+		if score > bestScore || (score == bestScore && r.Default) {
+			best, bestScore = r, score
+		}
+	}
+	if best != nil && roles[best.Role] {
+		return best.Role
+	}
+	for _, r := range rules {
+		if r.Default && roles[r.Role] {
+			return r.Role
+		}
+	}
+	for _, r := range rules {
+		if roles[r.Role] {
+			return r.Role
+		}
+	}
+	return p.Router
+}

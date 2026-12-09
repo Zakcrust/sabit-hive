@@ -51,6 +51,7 @@ type Decision struct {
 type Goal struct {
 	File   string `json:"file"`
 	Status string `json:"status"`
+	Mode   string `json:"mode"`
 }
 
 type State struct {
@@ -68,6 +69,7 @@ type State struct {
 	Decisions   []Decision   `json:"decisions"`
 	Goals       []Goal       `json:"goals"`
 	Problems    []Problem    `json:"problems"`
+	Preset      *Preset      `json:"preset"`
 }
 
 func (v *Server) state(s *Sched) State {
@@ -113,7 +115,8 @@ func (v *Server) state(s *Sched) State {
 			st.Items[i].Questions = []Row{}
 		}
 	}
-	st.Problems = append([]Problem{}, loadProblems(s.Root)...)
+	st.Problems = append([]Problem{}, s.P.loadProblems(s.Root)...)
+	st.Preset = s.P
 	s.mu.Lock()
 	for i := range st.Problems {
 		st.Problems[i].Repairs = s.attempts["repair:"+st.Problems[i].Path]
@@ -121,6 +124,11 @@ func (v *Server) state(s *Sched) State {
 	s.mu.Unlock()
 	st.Decisions = append([]Decision{}, loadDecisions(s.Root)...)
 	st.Goals = append([]Goal{}, loadGoals(s.Root)...)
+	for i := range st.Goals {
+		if s.P.pipeline(st.Goals[i].Mode) == nil {
+			st.Goals[i].Mode = s.P.DefaultPipeline
+		}
+	}
 	return st
 }
 
@@ -150,7 +158,8 @@ func loadGoals(root string) []Goal {
 		if err != nil {
 			continue
 		}
-		out = append(out, Goal{File: filepath.Base(p), Status: frontMatter(string(b))["status"]})
+		fm := frontMatter(string(b))
+		out = append(out, Goal{File: filepath.Base(p), Status: fm["status"], Mode: fm["mode"]})
 	}
 	return out
 }
@@ -181,12 +190,19 @@ func (v *Server) Handler() http.Handler {
 			"runner": v.M.RunnerKind, "kiro": kiroSt, "agy": agySt, "projects": v.M.Info(),
 		})
 	})
+	mux.HandleFunc("GET /api/presets", func(w http.ResponseWriter, r *http.Request) {
+		list, _ := listPresets(v.M.Hive)
+		if list == nil {
+			list = []*Preset{}
+		}
+		writeJSON(w, map[string]any{"default": defaultPresetName, "presets": list})
+	})
 	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
-		var in struct{ Name string }
+		var in struct{ Name, Preset string }
 		if !decode(w, r, &in) {
 			return
 		}
-		p, err := v.M.Create(strings.TrimSpace(in.Name))
+		p, err := v.M.CreateWith(strings.TrimSpace(in.Name), strings.TrimSpace(in.Preset))
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -255,11 +271,11 @@ func (v *Server) Handler() http.Handler {
 		writeJSON(w, map[string]bool{"ok": true})
 	}))
 	mux.HandleFunc("POST /api/projects/{p}/goals", pj(func(p *Project, w http.ResponseWriter, r *http.Request) {
-		var in struct{ Text string }
+		var in struct{ Text, Mode string }
 		if !decode(w, r, &in) {
 			return
 		}
-		name, err := p.S.AddGoal(in.Text)
+		name, err := p.S.AddGoalMode(in.Text, in.Mode)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return

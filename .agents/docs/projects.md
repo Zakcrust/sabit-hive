@@ -1,12 +1,12 @@
 # Projects
 
-Sabit Hive runs many projects from one monitor. Each project is its own copy of the application template in `<projectsDir>/<name>` (default `~/sabit-hive-project/<name>`, outside the repository, so updating or rebuilding the hive and its background service never touches your projects). Goals, backlog, decisions, agents' runs, events, credits and git history are per project. Nothing is shared except the agent definitions and one Postgres server.
+Sabit Hive runs many projects from one monitor. Each project is its own copy of its preset's template (see `presets.md`; the default preset is `software-engineering`, the application template described here) in `<projectsDir>/<name>` (default `~/sabit-hive-project/<name>`, outside the repository, so updating or rebuilding the hive and its background service never touches your projects). Goals, backlog, decisions, agents' runs, events, credits and git history are per project. Nothing is shared except the agent definitions and one Postgres server.
 
 ## Create one
 
 Monitor header, **New project**, then a name (3-32 characters: lowercase letters, digits, hyphens, starting with a letter). The scheduler:
 
-1. Copies the template (not `tools/`, `infra/`, the hive's own backlog, decisions or `.env` files), renaming `<PROJECT>` and `example.com/app` to the name.
+1. Picks the preset (default `software-engineering`) and copies its template (not `tools/`, `infra/`, the hive's own backlog, decisions or `.env` files), renaming `<PROJECT>` and `example.com/app` to the name.
 2. Links `.kiro/agents` to the hive's agent definitions, so every project always runs the current agents. The link and `swarm.project.json` are git-ignored in the project.
 3. Picks a free backend port (from 8100) and web port (from 5200) and writes them to the project's `.env` as `PORT` and `WEB_PORT`.
 4. Writes `.env` with a database name, role and random password for the shared Postgres.

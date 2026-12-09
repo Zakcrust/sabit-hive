@@ -1,0 +1,84 @@
+{
+  "name": "content-studio",
+  "title": "Content studio",
+  "description": "Research-driven content: video made with Remotion (research, script, storyboard, build, review) and market or topic reports (research, analysis, review).",
+  "template": "presets/content-studio/template",
+  "kiroAgents": "presets/content-studio/agents",
+  "database": false,
+  "setup": [
+    [
+      "sh",
+      "-c",
+      "set -e; P=\"$PWD\"; T=\"$(mktemp -d)\"; cd \"$T\"; npx --yes create-video@latest --yes --blank --skills video; rm -rf video/.git; mv video \"$P/video\"; rm -rf \"$T\""
+    ],
+    [
+      "npm",
+      "--prefix",
+      "video",
+      "pkg",
+      "set",
+      "scripts.render=remotion render",
+      "scripts.still=remotion still",
+      "scripts.compositions=remotion compositions"
+    ]
+  ],
+  "router": "swarm-editor",
+  "executor": "",
+  "defaultPipeline": "video",
+  "pipelines": [
+    {
+      "name": "video",
+      "title": "Video",
+      "hint": "A video made with Remotion. Research, script, storyboard, build, review.",
+      "stages": [
+        "research",
+        "script",
+        "storyboard",
+        "build",
+        "review",
+        "done"
+      ],
+      "plan": "router",
+      "planTask": "New goal from the user: {{goal}}.\nAutonomy mode: {{autonomy}}. Read .agents/docs/content-workflow.md and docs/backlog/_template.md. Plan the goal into backlog items, one per finished deliverable (a video, or a report). For each: copy the template to docs/backlog/BL-###-slug.md (next free number), set kind video, stage research, owner swarm-researcher, status ready, req TBD, and a size. Write the brief for each item to docs/briefs/BL-###-brief.md: audience, goal of the piece, platform and format (size, fps, length), tone in three words, call to action, must-include and must-avoid, and assumptions. Record the creative direction (voice, references, brand constraints) in docs/decisions/ as the stand-in for asking the user; mark guesses assumption: true. For a market or topic report instead of a video, use kind report. Then set status: planned in the goal file and list the item ids in it."
+    },
+    {
+      "name": "report",
+      "title": "Report",
+      "hint": "A market or topic report. Research, analysis, review.",
+      "stages": [
+        "research",
+        "analysis",
+        "review",
+        "done"
+      ],
+      "plan": "router",
+      "planTask": "New goal from the user: {{goal}}.\nAutonomy mode: {{autonomy}}. Read .agents/docs/content-workflow.md and docs/backlog/_template.md. Plan the goal into backlog items, one per report. For each: copy the template to docs/backlog/BL-###-slug.md (next free number), set kind report, stage research, owner swarm-researcher, status ready, req TBD, and a size. Write the brief for each to docs/briefs/BL-###-brief.md: the decision the report supports, the market or topic, the audience, the geography and period, the depth, and assumptions. Record the direction in docs/decisions/ and mark guesses assumption: true. Then set status: planned in the goal file and list the item ids in it."
+    },
+    {
+      "name": "revise",
+      "title": "Revise",
+      "hint": "A small change to an existing video. Build, review, done.",
+      "stages": [
+        "build",
+        "review",
+        "done"
+      ],
+      "plan": "direct",
+      "start": {
+        "stage": "build",
+        "size": "S",
+        "owners": [
+          {
+            "role": "swarm-producer",
+            "default": true
+          }
+        ]
+      },
+      "guidance": {
+        "build": "This is a REVISE item: a small change to an existing video that does not run the full cycle. Do only what the Goal says, in video/src and video/public. Do not write a new brief, research or script. Cite the original item and the scene ids you touch in the item's Artifacts. Hard limit: this item must not add a scene, change the length by more than 10 percent, change the message, or add a claim or asset that has no source. If it needs any of those, change nothing, add a Questions row to swarm-editor that starts with `needs full video:` and gives the reason, set status blocked, and stop. When done, run the lint script and render the changed scenes as stills, write docs/backlog/reports/BL-###-render.md, add a handoff row to swarm-reviewer, set stage review, owner swarm-reviewer, status ready. Do not use needs-review.\n",
+        "review": "This is a REVISE item: a small change to an existing video that does not run the full cycle. You are the independent reviewer. Render the changed scenes as stills and read them. Check the change is what the Goal asked and nothing else, the rest of the video still matches the storyboard, text fits, and the lint script passes. PASS: set stage done, status done, add a handoff row to swarm-editor with what you checked. FAIL: set stage build, owner swarm-producer, status ready, and list each failure in the handoff row.\n",
+        "route": "This is a REVISE item: a small change to an existing video that does not run the full cycle. If an open question starts with `needs full video:`, promote the item: set kind video, stage research, owner swarm-researcher, status ready, and add a handoff row to swarm-researcher with the reason and the Goal, so the full cycle runs. Otherwise answer it and keep kind revise.\n"
+      }
+    }
+  ]
+}

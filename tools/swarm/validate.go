@@ -19,9 +19,6 @@ type Problem struct {
 
 const maxRepairs = 2
 
-// STAGES is the pipeline order; the monitor and docs/backlog/_template.md use the same list.
-var STAGES = []string{"spec", "mockup", "api", "build", "verify", "uat", "userdocs", "done"}
-
 var (
 	validStatus  = map[string]bool{"ready": true, "in-progress": true, "blocked": true, "needs-review": true, "escalated": true, "done": true}
 	itemNumber   = regexp.MustCompile(`^(BL-\d+)`)
@@ -44,7 +41,7 @@ func hasFrontMatter(text string) bool {
 
 // validateBacklog returns what is wrong with one docs/backlog/BL-*.md file. An empty result means the
 // scheduler can route it. Stage, status and owner decide what runs next, so each must be a known value.
-func validateBacklog(name, text string) []string {
+func (p *Preset) validateBacklog(name, text string) []string {
 	if !hasFrontMatter(text) {
 		return []string{"no front matter: the file must start with a --- block holding id, stage, owner and status"}
 	}
@@ -55,8 +52,15 @@ func validateBacklog(name, text string) []string {
 	} else if want != "" && !strings.HasPrefix(fm["id"], want) {
 		out = append(out, fmt.Sprintf("id %q does not start with %s from the file name", fm["id"], want))
 	}
-	if !contains(STAGES, fm["stage"]) {
-		out = append(out, fmt.Sprintf("stage %q is not one of %s", fm["stage"], strings.Join(STAGES, ", ")))
+	if all := p.allStages(); !contains(all, fm["stage"]) {
+		out = append(out, fmt.Sprintf("stage %q is not one of %s", fm["stage"], strings.Join(all, ", ")))
+	}
+	if kind := fm["kind"]; kind != "" {
+		if pl := p.pipeline(kind); pl == nil {
+			out = append(out, fmt.Sprintf("kind %q is not one of %s", kind, strings.Join(p.pipelineNames(), ", ")))
+		} else if contains(p.allStages(), fm["stage"]) && !contains(pl.Stages, fm["stage"]) {
+			out = append(out, fmt.Sprintf("kind %s only uses stages %s; to use the full cycle set kind: %s", kind, strings.Join(pl.Stages, ", "), p.DefaultPipeline))
+		}
 	}
 	if !validStatus[fm["status"]] {
 		out = append(out, fmt.Sprintf("status %q is not one of ready, in-progress, blocked, needs-review, escalated, done", fm["status"]))
@@ -95,7 +99,7 @@ func contains(list []string, v string) bool {
 }
 
 // loadProblems scans the backlog and decision folders.
-func loadProblems(root string) []Problem {
+func (p *Preset) loadProblems(root string) []Problem {
 	var out []Problem
 	scan := func(sub string, match *regexp.Regexp, kind string, check func(name, text string) []string) {
 		dir := filepath.Join(root, "docs", sub)
@@ -116,14 +120,14 @@ func loadProblems(root string) []Problem {
 			}
 		}
 	}
-	scan("backlog", itemFile, "backlog", validateBacklog)
+	scan("backlog", itemFile, "backlog", p.validateBacklog)
 	scan("decisions", decisionFile, "decision", func(_, t string) []string { return validateDecision(t) })
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out
 }
 
 // repairTask tells the product owner exactly what to fix and nothing else.
-func repairTask(p Problem, cfg Config) string {
+func (pr *Preset) repairTask(p Problem, cfg Config) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Document check failed: %s.\n", p.Path)
 	fmt.Fprintf(&sb, "Autonomy mode: %s. The user is not available.\n", cfg.Autonomy)
@@ -133,7 +137,7 @@ func repairTask(p Problem, cfg Config) string {
 		sb.WriteString("Required keys: id (DEC-###), title, by (the role that decided), date (YYYY-MM-DD). Read the body to fill them.\n")
 		return sb.String()
 	}
-	fmt.Fprintf(&sb, "Required keys: id (starts with the BL-### of the file name), title, req, size, stage (one of %s), owner, status (ready, in-progress, blocked, needs-review, escalated or done), escalation, blocked_by. See docs/backlog/_template.md.\n", strings.Join(STAGES, ", "))
+	fmt.Fprintf(&sb, "Required keys: id (starts with the BL-### of the file name), title, req, size, kind (one of %s), stage (one of %s), owner, status (ready, in-progress, blocked, needs-review, escalated or done), escalation, blocked_by. See docs/backlog/_template.md.\n", strings.Join(pr.pipelineNames(), ", "), strings.Join(pr.allStages(), ", "))
 	sb.WriteString("If the file is an attachment such as a frontend report and not a work item, use: id: BL-###-report, title: Attachment to BL-### (frontend report), not a work item, the REQ it covers, size: S, stage: done, owner: swarm-po, status: done, escalation: \"\", blocked_by: []. ")
 	sb.WriteString("If it is a work item, set stage, owner and status from its handoff log. Add one handoff row only if you changed a work item's routing.\n")
 	return sb.String()

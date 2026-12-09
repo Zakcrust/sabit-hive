@@ -37,6 +37,22 @@ verify ─qa─▶ uat review ─po─▶ userdocs ─tech-writer─▶ review �
 
 `mockup` is skipped when the REQ waives mockups. `verify` failing sends the item back to the stage that owns the cause.
 
+## Goal modes
+
+These are the pipelines of the `software-engineering` preset (`presets/software-engineering/preset.json`; see `presets.md`). A goal has a `mode` (front matter of `docs/backlog/goals/GOAL-*.md`). Pick it in the **New goal** dialog, or in Telegram with `/goal patch <text>` or `/goal spec <text>` (plain text is `spec`). A goal without a mode is `spec`.
+
+| Mode | Use for | What happens |
+|---|---|---|
+| `spec` (default) | Features and anything that changes a contract | `swarm-po` plans items that run the full lifecycle above. |
+| `patch` | A bug fix or small tweak, such as moving a button | The scheduler writes one item (`kind: patch`, size S, stage `build`) with no agent run. It goes `build` ─developer─▶ `verify` ─qa─▶ `done`. |
+
+Patch rules:
+- The developer is `swarm-frontend` unless the goal text mentions more backend words (api, endpoint, sql, migration...) than frontend words; `swarm-backend` then.
+- No REQ, mockup, ADR, UAT or user docs. The item cites the existing REQ, `MK-###` and `operationId` it touches. A bug fix still gets a failing test first, and a UI change still runs the antislop gates.
+- `swarm-qa` still runs `make verify STRICT=1` itself and closes the item. There is no PO approval step.
+- A patch must not change `openapi.yaml`, add a migration, change auth, or add a screen or endpoint. If it needs to, the developer sets `status: blocked` with a question starting `needs spec mode:`, and the PO promotes the item to `kind: spec` at stage `spec` for `swarm-ba`.
+- `validate.go` accepts only the stages `build`, `verify`, `done` for a patch item. The monitor shows a `patch` tag and a three-step track.
+
 ## What the scheduler does each tick
 
 1. `ready` or `in-progress`: start the `owner` agent.
@@ -44,7 +60,7 @@ verify ─qa─▶ uat review ─po─▶ userdocs ─tech-writer─▶ review �
 3. `needs-review`: start `swarm-po` to approve or reject. (In `gated` mode: escalate instead.)
 4. `escalated`: wait. It stays until the user replies in the monitor. The reply goes to `swarm-master` (owner), which runs in `execute` mode, carries out the reply, and hands the item to `swarm-po`.
 5. After each run it compares the item with its state before. New handoff rows, questions and answers become interaction events. Three runs in a row with no change or a failure escalate as E5.
-6. A new goal (from the monitor) is planned by `swarm-po` into backlog items.
+6. A new `spec` goal (from the monitor) is planned by `swarm-po` into backlog items. A `patch` goal becomes one item directly, without a run.
 
 Settings are in `swarm.config.json`: `autonomy` (`full` or `gated`), `maxAttempts`, `parallel`, `maxCredits` (0 = no cap; the swarm pauses with E6 when reached), `pollSeconds`, `runTimeoutMinutes`.
 
@@ -79,6 +95,17 @@ Required `.env` variables:
 - `TELEGRAM_ALLOWED_CHAT_IDS`: comma-separated allowed chat IDs (required for safety; supergroups use the `-100...` prefix).
 
 For groups, disable Group Privacy in `@BotFather` (`/setprivacy` → `Disable`) or make the bot an admin so plain-text messages can create goals without `/goal`. Commands: `/projects`, `/use`, `/newproject`, `/settopic`, `/topicinfo`, `/goal`, `/status`, `/reply`, `/retry`, `/pause`, `/resume`. Project deletion is currently available only in the web monitor (`Manager.Delete`).
+
+## Email notifications
+
+The hive emails you when a project needs a decision: an item goes `escalated` (E1-E5, E8, and an unplannable goal), or a project pauses with an E-code (E6 credit cap, E7 failed setup). Nothing else is mailed.
+
+Settings are environment variables, names in `.env.example`: `SWARM_SMTP_HOST`, `SWARM_SMTP_PORT`, `SWARM_SMTP_USER`, `SWARM_SMTP_PASS`, `SWARM_SMTP_FROM`, `SWARM_EMAIL_TO` (comma-separated), `SWARM_SMTP_SECURITY` (`starttls`, `tls` or `none`; default follows the port: 587 STARTTLS, 465 TLS, 25 none) and `SWARM_PUBLIC_URL` (the monitor link in the mail). For the background service, put them in `~/.config/sabit-hive/env`. Without host, from and recipient, email stays off; a half configuration is logged and ignored.
+
+- **Test:** `cd tools/swarm && go run . --email-test` sends a sample escalation and prints the result.
+- **STARTTLS is never optional.** With `starttls` the send fails if the server does not offer it. `none` sends in plaintext and credentials with it only to localhost.
+- **Duplicates:** the same project, item and reason is sent once per 15 minutes. A failed send is retried twice, then logged (`email: not sent for ...`) and tried again on the next identical event.
+- **Templates:** `tools/swarm/emailtmpl/` holds `escalation` and `paused`, each as `.subject.tmpl`, `.txt.tmpl` and `.html.tmpl`. Every mail has a text and an HTML part. Set `SWARM_EMAIL_TEMPLATES_DIR` to a folder and any file with the same name there replaces the built-in one; a template that fails to parse is an error, not a silent fallback. Fields: `Subject Kind Project Item Title Stage Pipeline Owner Code Summary Reason LastHandoff Link Time`. The HTML template escapes agent text.
 
 ## Handoff protocol
 

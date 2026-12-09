@@ -1,0 +1,123 @@
+{
+  "name": "software-engineering",
+  "title": "Software engineering",
+  "description": "Spec-first Go + SvelteKit delivery: requirement, mockup, API contract, build, verify, UAT, user docs.",
+  "template": ".",
+  "kiroAgents": ".kiro/agents",
+  "database": true,
+  "setup": [
+    [
+      "make",
+      "setup"
+    ],
+    [
+      "make",
+      "db-up"
+    ]
+  ],
+  "router": "swarm-po",
+  "executor": "swarm-master",
+  "reviewGate": {
+    "stage": "mockup",
+    "role": "swarm-ux",
+    "check": "design-research"
+  },
+  "blockersFrom": "mockup",
+  "defaultPipeline": "spec",
+  "pipelines": [
+    {
+      "name": "spec",
+      "title": "Spec",
+      "hint": "A feature or a contract change. Runs the full cycle.",
+      "stages": [
+        "spec",
+        "mockup",
+        "api",
+        "build",
+        "verify",
+        "uat",
+        "userdocs",
+        "done"
+      ],
+      "plan": "router",
+      "planTask": "New goal from the user: {{goal}}.\nAutonomy mode: {{autonomy}}. Read .agents/docs/autonomy.md and docs/backlog/_template.md. Plan the goal into backlog items of size L or smaller: copy the template to docs/backlog/BL-###-slug.md (next free number), set stage spec, owner swarm-ba, status ready, req TBD. Record the product direction (audience, tone, constraints, assumptions) in docs/decisions/ as the stand-in for the DESIGN.md interview. Then set status: planned in the goal file and list the item ids in it."
+    },
+    {
+      "name": "patch",
+      "title": "Patch",
+      "hint": "A bug fix or small tweak. Build, verify, done.",
+      "stages": [
+        "build",
+        "verify",
+        "done"
+      ],
+      "plan": "direct",
+      "start": {
+        "stage": "build",
+        "size": "S",
+        "owners": [
+          {
+            "role": "swarm-frontend",
+            "default": true,
+            "keywords": [
+              "button",
+              "page",
+              "screen",
+              "ui",
+              "css",
+              "style",
+              "layout",
+              "color",
+              "colour",
+              "text",
+              "label",
+              "icon",
+              "modal",
+              "dialog",
+              "form",
+              "input",
+              "svelte",
+              "frontend",
+              "mobile",
+              "responsive",
+              "margin",
+              "padding",
+              "font",
+              "link",
+              "menu",
+              "navbar",
+              "sidebar"
+            ]
+          },
+          {
+            "role": "swarm-backend",
+            "keywords": [
+              "api",
+              "endpoint",
+              "handler",
+              "service",
+              "repository",
+              "sql",
+              "query",
+              "database",
+              "db",
+              "migration",
+              "server",
+              "backend",
+              "go",
+              "cron",
+              "webhook",
+              "500",
+              "validation"
+            ]
+          }
+        ]
+      },
+      "guidance": {
+        "build": "This is a PATCH item: a small fix or tweak that does not run the full cycle. Do only what the Goal says. Do not write a REQ, a mockup, an ADR or user docs. Cite the existing REQ, MK id and operationId the change touches in the item's Artifacts. For a bug fix write the failing test first. For a UI change follow the existing mockup, load the antislop skills and run the Delivery Gate. Hard limit: this item must not change docs/api/openapi.yaml, add a migration, change the auth model, or add a screen or endpoint. If it needs any of those, change nothing, add a Questions row to swarm-po that starts with `needs spec mode:` and gives the reason, set status blocked, and stop. When done, run `make verify`, add a handoff row to swarm-qa, set stage verify, owner swarm-qa, status ready. Do not use needs-review.\n",
+        "verify": "This is a PATCH item: a small fix or tweak that does not run the full cycle. You are the independent verifier. Run `make verify STRICT=1` yourself and read the diff. For a bug fix, check that a test fails without the change and passes with it. For a UI change, check it still matches the mockup it cites and run the antislop Delivery Gate. PASS: set stage done, status done, add a handoff row to swarm-po with the pasted verify output. There is no UAT and there are no user docs for a patch. FAIL: set stage build, owner the developer who made the change, status ready, and list each failure in the handoff row.\n",
+        "route": "This is a PATCH item: a small fix or tweak that does not run the full cycle. If an open question starts with `needs spec mode:`, promote the item: set kind spec, stage spec, owner swarm-ba, status ready, and add a handoff row to swarm-ba with the reason and the Goal, so the full cycle runs. Otherwise answer it and keep kind patch.\n"
+      }
+    }
+  ]
+}

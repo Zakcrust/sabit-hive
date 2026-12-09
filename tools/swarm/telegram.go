@@ -252,6 +252,19 @@ func (b *TelegramBot) handleMessage(ctx context.Context, m *tgMessage) {
 	}
 }
 
+// splitGoalMode reads an optional leading pipeline name from a /goal argument. modes are the project's pipeline
+// names; without a match the whole argument is the goal and the mode is empty (the preset's default).
+func splitGoalMode(arg string, modes []string) (mode, desc string) {
+	arg = strings.TrimSpace(arg)
+	first, rest, _ := strings.Cut(arg, " ")
+	for _, m := range modes {
+		if strings.EqualFold(first, m) {
+			return m, strings.TrimSpace(rest)
+		}
+	}
+	return "", arg
+}
+
 func (b *TelegramBot) dispatch(ctx context.Context, target topicTarget, text string) string {
 	if !strings.HasPrefix(text, "/") {
 		p, err := b.activeProject(target)
@@ -279,10 +292,10 @@ func (b *TelegramBot) dispatch(ctx context.Context, target topicTarget, text str
 			"",
 			"/projects — daftar project",
 			"/use <nama> — pilih & ikat project ke topic ini",
-			"/newproject <nama> — buat project baru & ikat ke topic ini",
+			"/newproject <nama> [preset] — buat project baru (preset default: software-engineering) & ikat ke topic ini",
 			"/settopic <reports|escalations|off> [global] — jadikan topic ini channel report/eskalasi",
 			"/topicinfo — lihat binding project & report topic ini",
-			"/goal <deskripsi> — kirim goal baru (atau ketik teks langsung)",
+			"/goal [mode] <deskripsi> — kirim goal baru (mode = pipeline project, mis. patch untuk perbaikan kecil; teks langsung = mode default)",
 			"/status — status item & agen project aktif",
 			"/reply <BL-###> <jawaban> — jawab eskalasi",
 			"/retry <GOAL-...> — ulangi goal yang stuck",
@@ -329,9 +342,10 @@ func (b *TelegramBot) dispatch(ctx context.Context, target topicTarget, text str
 
 	case "/newproject":
 		if arg == "" {
-			return "Format: /newproject <nama-project>"
+			return "Format: /newproject <nama-project> [preset]"
 		}
-		p, err := b.M.Create(arg)
+		pname, pset, _ := strings.Cut(arg, " ")
+		p, err := b.M.CreateWith(pname, strings.TrimSpace(pset))
 		if err != nil {
 			return "Gagal membuat project: " + err.Error()
 		}
@@ -417,11 +431,15 @@ func (b *TelegramBot) dispatch(ctx context.Context, target topicTarget, text str
 		if err != nil {
 			return err.Error()
 		}
-		file, err := p.S.AddGoal(arg)
+		mode, desc := splitGoalMode(arg, p.S.P.pipelineNames())
+		if desc == "" {
+			return "Format: /goal [" + strings.Join(p.S.P.pipelineNames(), "|") + "] <deskripsi>"
+		}
+		file, err := p.S.AddGoalMode(desc, mode)
 		if err != nil {
 			return "Gagal menambah goal: " + err.Error()
 		}
-		return fmt.Sprintf("🎯 Goal ditambahkan ke [%s]: %s", p.Name, file)
+		return fmt.Sprintf("🎯 Goal (%s) ditambahkan ke [%s]: %s", firstNonEmpty(mode, p.S.P.DefaultPipeline), p.Name, file)
 
 	case "/status":
 		p, err := b.activeProject(target)
