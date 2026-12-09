@@ -45,6 +45,11 @@ func (p *Preset) decide(it Item, cfg Config, roles map[string]bool) Action {
 			return Action{Kind: "run", Agent: p.Router, Mode: "route"}
 		}
 		if p.Executor != "" && it.Owner == p.Executor && roles[p.Executor] {
+			// The executor has full access, so it runs only on the user's own reply: the newest handoff row is from
+			// the user. An item handed to it by another agent goes to the router, which escalates if the step needs a yes.
+			if !answeredByUser(it) {
+				return Action{Kind: "run", Agent: p.Router, Mode: "route", Reason: "executor needs the user's reply"}
+			}
 			return Action{Kind: "run", Agent: p.Executor, Mode: "execute"}
 		}
 		if roles[it.Owner] {
@@ -53,6 +58,12 @@ func (p *Preset) decide(it Item, cfg Config, roles map[string]bool) Action {
 		return Action{Kind: "run", Agent: p.Router, Mode: "route"}
 	}
 	return Action{Kind: "run", Agent: p.Router, Mode: "route"}
+}
+
+// answeredByUser reports whether the newest handoff row is the user's reply.
+func answeredByUser(it Item) bool {
+	n := len(it.Handoffs)
+	return n > 0 && len(it.Handoffs[n-1]) > 1 && it.Handoffs[n-1][1] == "user"
 }
 
 func (p *Preset) buildTask(it Item, a Action, cfg Config) string {
@@ -66,6 +77,9 @@ func (p *Preset) buildTask(it Item, a Action, cfg Config) string {
 		if isMockupReviewReply(it) {
 			sb.WriteString("The user reviewed the mockup batch (escalation E8). Their reply in the newest handoff row is authoritative. If it approves: set `Status: approved` in the notes.md of every MK id in that row, run `make mockups-index`, record the approval in docs/decisions/ if the reply contains a design decision, then advance stage to the next stage after mockup, set owner to the role that stage needs, status ready. If it asks for changes: copy the requested changes verbatim into the Next column of a new handoff row to swarm-ux, set stage mockup, owner swarm-ux, status ready. If the reply is mixed, approve only what it approves and send the rest back. Do not approve anything the user did not approve.\n")
 			break
+		}
+		if p.Executor != "" && it.Owner == p.Executor && !answeredByUser(it) {
+			fmt.Fprintf(&sb, "This item is owned by %s, which has full access and runs only on the user's own reply, and the user has not replied. Do not hand it back to %s. If the step needs the user's approval (a deploy, a migration, anything destructive or external), set status escalated with the exact command or action and your recommendation, so the user can approve it. If it needs no approval, give it to the role that can do it.\n", p.Executor, p.Executor)
 		}
 		sb.WriteString("You are triaging this item as product owner. Answer or route every open Questions row (write the answer in the row, set State to answered, then set status ready and owner to the asker or the right role). A user reply in the handoff log is authoritative. If it cannot be resolved by an expert decision, escalate with the reason code.\n")
 	case "execute":

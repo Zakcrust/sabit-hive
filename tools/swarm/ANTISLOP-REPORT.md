@@ -104,3 +104,56 @@ Cuts measured on strings changed in this pass: legend 22 to 11, decisions note 1
 - Browsers: Chrome only.
 - The interaction graph is hidden below 620 px; the table beside it carries the same facts.
 - Pixel review was done on screenshots at 1280, 768 and 360 px in light and dark by the assistant, not by a designer.
+
+
+## Pass 2: lists, interaction map, toasts (Delivery Gate)
+
+Run on a monitor-only copy against the live `sabit-academy` project, in Chromium at 1280 and 390 px, light and dark. Evidence is a scripted click-through plus screenshots read by the assistant. Not a designer review.
+
+Dials unchanged: ENERGY 1 / RHYTHM 2 / MOTION 1 (a 150 ms toast fade is the only addition).
+
+| Rule | Result | Evidence |
+|---|---|---|
+| R-02 | PASS | No em dash in the new text. |
+| R-03 | PASS | No horizontal overflow at 1280 or 390 px (`scrollWidth - clientWidth` is 0 in all three runs). Tables become cards below 620 px. Controls, header sort buttons, run links and disclosure summaries are 44 px tall. |
+| R-17, R-18, R-36, R-38 | PASS | Counts come from the event log. Nothing invented. |
+| R-24, R-26 | PASS | Every new control acts: view switch, order button, search, column sort, Show more, run link, View, agent node, Clear, Toasts, toast open and dismiss. |
+| R-25 | PASS | New text uses existing token pairs. A faded agent box (no interactions) uses 72% opacity to stay above 4.5:1 in light and dark. |
+| R-27 | PASS | Each list has loading ("Loading events."), empty ("No tasks yet.", "No tool calls yet.", "No interactions yet.") and no-match ("Nothing matches.") states; load failure keeps "Could not load events. Reload the page." |
+| R-32, R-39 | PASS | Agent boxes are `role=button` with `tabindex=0` and an accessible name, operated with Enter and Space (tested). Focus ring on every new control. Sort state in `aria-sort`. `cursor: pointer` on every new control. Toast region is `aria-live=polite`; Escape dismisses a focused toast. |
+| R-34 | PASS | Every new surface checked in dark. |
+| R-35 | PASS | Click-through, 51 checks over three runs (1280 light, 390 light, 1280 dark), 0 console errors: toast appears for a live `run_start` and shows agent, item, mode and run; clicking it filters Events to that run and removes it; muting stops toasts; a toast leaves after 6 s; Tasks order flips and the button label follows; Tasks search narrows (6 of 26 for "frontend"); an unmatched search shows "Nothing matches."; sorting by Agent sets `aria-sort`; Tool calls search narrows; Events show newest first; Interactions search narrows; an agent box filters by keyboard and Clear removes the filter; Items search narrows. |
+| R-01, R-04, R-06 to R-10, R-12 to R-14, R-19, R-22 | PASS | No gradient, glow, glass, badge capsule, grid, icon set or illustration added. The only arrows are sort arrows, which show the sort direction. Motion: the toast fade, off under reduced motion. Reasons are in DESIGN.md. |
+| R-11 | PASS | Boxes and buttons use the 8 and 12 radius already in the system; the agent boxes use 10. |
+| R-29, R-31 | PASS | No new colors: accent for running and the latest edge, muted for the rest. Reasons are written in DESIGN.md. |
+| U-01 to U-04, U-06 | PASS | The map legend is a key with three line samples and "Width is count". No sentence under a heading. |
+| U-07 to U-09 | PASS | Empty and error lines are at most 8 words, no apology. |
+| U-15 | PASS | The count of rows appears once per list. |
+| U-17 | PASS | "Task", "Tool call", "Run", "Item" follow CONTEXT.md. |
+| U-18 | PASS | No filler words. |
+
+### Copy inventory (new or changed)
+
+| Location | Text | Role | Words | Why it stays |
+|---|---|---|---|---|
+| Header | Toasts on, Toasts off | action, state | 2 | Switch and its state in one control |
+| Toast | agent name; Started BL-025; work · r0020; Dismiss (aria-label) | state | 2 to 3 | The event the user asked to be told about |
+| Feed | Events, Tasks, Tool calls | label | 1 to 2 | View switch |
+| Feed | Search (placeholder and label) | label | 1 | Field name |
+| Feed | Newest first, Oldest first, Sort by time | action, state | 2 to 3 | Order control shows its state |
+| Feed | 23 tasks, 683 tool calls, 6 of 26 tasks | state | 2 to 4 | Result count |
+| Feed | No tasks yet. No tool calls yet. Nothing matches. | state | 2 to 4 | Empty and no-match |
+| Tasks | Started, Agent, Item, Mode, Run, Status, Time taken, Tools, Credits, Details, View, Task, Result, Show 200 more | label, action | 1 to 3 | Column headers and disclosure |
+| Tool calls | Time, Agent, Item, Run, Tool, Result, Details, View, Input, Output | label | 1 | Column headers and disclosure |
+| Interactions | Search, Newest first, 30 interactions, 8 of 31 interactions, po × (clear), Nothing matches. | label, state, action | 1 to 4 | Same pattern as the feed |
+| Interactions | handoff, question, answer, Width is count | help | 1 to 3 | The encoding of the map; replaces an 11-word sentence |
+| Items | Search | label | 1 | Field name |
+
+Words before and after on the Interactions tab help text: 11 to 3 (the key shows what the sentence said).
+
+Replaces the rows for Filters, Interactions and Feed empty in the first inventory.
+
+### Not done or not measured
+- Core Web Vitals, screen reader testing, other browsers: not done, as in pass 1.
+- Toasts only fire for the project on screen. A run starting in another project does not toast.
+- The Items tab has search but no sort; its order is by stage.

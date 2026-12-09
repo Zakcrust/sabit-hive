@@ -22,6 +22,7 @@
     <span id="autonomy" class="meta"></span>
     <span id="credits" class="meta"></span>
     <span class="spacer"></span>
+    <button id="toast-toggle" type="button">Toasts on</button>
     <button id="toggle-run" type="button" hidden>Pause</button>
     <button id="new-goal" type="button" class="primary" hidden>New goal</button>
   </div>
@@ -53,6 +54,16 @@
     </div>
 
     <section id="p-feed" role="tabpanel" aria-labelledby="t-feed">
+      <div class="viewbar">
+        <div class="seg" role="group" aria-label="List">
+          <button type="button" id="v-events" aria-pressed="true">Events</button>
+          <button type="button" id="v-tasks" aria-pressed="false">Tasks</button>
+          <button type="button" id="v-tools" aria-pressed="false">Tool calls</button>
+        </div>
+        <label class="sr" for="f-q">Search the list</label>
+        <input id="f-q" class="search" type="search" placeholder="Search" autocomplete="off">
+        <button type="button" id="f-order">Oldest first</button>
+      </div>
       <div class="filters">
         <span class="pair"><label for="f-agent">Agent</label>
         <select id="f-agent"><option value="">All</option></select></span>
@@ -60,27 +71,36 @@
         <select id="f-item"><option value="">All</option></select></span>
         <span class="pair"><label for="f-run">Run</label>
         <input id="f-run" type="text" size="7" autocomplete="off"></span>
-        <label class="check"><input id="f-tools" type="checkbox"> Tool calls</label>
-        <label class="check"><input id="f-follow" type="checkbox" checked> Follow</label>
+        <label class="check" id="f-follow-label"><input id="f-follow" type="checkbox" checked> Follow</label>
       </div>
       <ol id="feed" class="feed" aria-label="Events"></ol>
+      <div id="activity" hidden></div>
       <p id="feed-empty" class="empty" hidden></p>
     </section>
 
     <section id="p-board" role="tabpanel" aria-labelledby="t-board" hidden>
+      <div class="viewbar">
+        <label class="sr" for="b-q">Search items</label>
+        <input id="b-q" class="search" type="search" placeholder="Search" autocomplete="off">
+      </div>
       <ol id="board" class="items"></ol>
       <p id="board-empty" class="empty" hidden>No items. Add a goal.</p>
     </section>
 
     <section id="p-graph" role="tabpanel" aria-labelledby="t-graph" hidden>
-      <svg id="graph" viewBox="0 0 640 460" role="img" aria-label="Handoffs, questions and answers between agents"></svg>
+      <div id="graph-wrap" class="graph-wrap">
+        <svg id="graph" viewBox="0 0 760 500" role="group" aria-label="Handoffs, questions and answers between agents"></svg>
+        <div id="graph-key" class="legend"></div>
+      </div>
       <p id="graph-empty" class="empty" hidden>No interactions yet.</p>
-      <p id="graph-legend" class="legend">Solid handoff, dashed question, dotted answer. Line width is count.</p>
-      <table class="inter">
-        <caption>Latest 15</caption>
-        <thead><tr><th scope="col">Time</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Type</th><th scope="col">Item</th><th scope="col">Note</th></tr></thead>
-        <tbody id="inter"></tbody>
-      </table>
+      <div id="graph-bar" class="viewbar">
+        <label class="sr" for="i-q">Search interactions</label>
+        <input id="i-q" class="search" type="search" placeholder="Search" autocomplete="off">
+        <button type="button" id="i-clear" class="chip" hidden></button>
+        <button type="button" id="i-order">Newest first</button>
+        <span id="i-count" class="count" role="status"></span>
+      </div>
+      <div id="inter-box"><div id="inter-table"></div></div>
     </section>
 
     <section id="p-dec" role="tabpanel" aria-labelledby="t-dec" hidden>
@@ -159,6 +179,11 @@
     </div>
   </form>
 </dialog>
+<ol id="toasts" class="toasts" aria-live="polite" aria-label="Notifications"></ol>
+<script src="table.js"></script>
+<script src="toast.js"></script>
+<script src="activity.js"></script>
+<script src="graph.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

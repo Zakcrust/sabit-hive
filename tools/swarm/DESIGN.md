@@ -32,7 +32,7 @@ Plus Jakarta Sans for the wordmark, headings and item titles. Inter for body tex
 Scale 4 / 8 / 16 / 24 / 40 (the site uses 4 / 12 / 24 / 48; ours stays on multiples of 4 for denser data). Radius: 8 on controls (the site's default), 12 on containers (the site's medium), full only on the run-state pill. No shadow, glow or blur.
 
 ## Motion
-None except a 150 ms color change on state (the site's default duration), off when the system asks for reduced motion.
+None except a 150 ms color change on state (the site's default duration) and a 150 ms fade-in on a toast, all off when the system asks for reduced motion. A toast is the one thing that appears without the user acting, so it must be noticed. It leaves after 6 seconds, or stays while hovered or focused.
 
 ## Reasons (R-31)
 - Indigo header: it is Sabit's primary and gives the page its one strong shape; the rail on it needs light-on-dark colors, so those are fixed in both themes.
@@ -41,3 +41,14 @@ None except a 150 ms color change on state (the site's default duration), off wh
 - Feed chips are plain text: filtering lives in the filter bar and the agent list, so each action has one control.
 - Agent cards are identical on purpose: same kind of thing; state is the only difference to show.
 - The interaction graph hides below 620 px: its labels are unreadable at that width and the table beside it holds the same facts.
+
+## Reasons for the lists, the map and toasts
+- **Events, Tasks, Tool calls as one segmented control:** they are three views of the same log, so one control with one search box, one set of filters and one order button serves all three. Tool calls used to be a checkbox that flooded the feed; as their own list they stay out of the way and can be sorted.
+- **Tables sort by column header, and one button flips the time order:** the common question is "what happened last", so Newest first is one click; every other column is a header click with `aria-sort`.
+- **Tasks are derived from `run_start` and `run_end` events:** no new endpoint, and a task still running shows no end time.
+- **Search matches every word, in any order, across all text of a row:** the operator remembers fragments (an item id and a verb), not exact phrases.
+- **Interaction map, router in the middle:** most handoffs go through the router, so spokes replace a tangle of chords. Agent names sit inside the boxes (empty circles with labels outside read as unlabeled). Edges are curved so that A to B and B to A, and handoff, question and answer between the same pair, do not lie on top of each other. A count badge appears only above 1; width also carries the count.
+- **Choosing an agent narrows the list below:** the map says where the traffic is, the list says what was said. Hover and keyboard focus dim all other edges.
+- **Below 620 px the map is hidden:** unreadable at that width. The list, as cards, holds the same facts.
+- **Toasts for task starts only:** the user asked for it. They only show for events that arrive while the page is open, so loading a project never fires a burst. A header switch mutes them; the choice is kept in the browser.
+- **Compact agent list:** nine agents at 44 px each (the tap target) instead of 60 px cards, so the list fits beside the feed without scrolling.

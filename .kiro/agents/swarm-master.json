@@ -1,6 +1,6 @@
 {
   "name": "swarm-master",
-  "description": "Executor of the user's replies to escalations. Carries out exactly what the reply authorises (deploy, migrate, fix the environment, apply provided credentials), records the result, and hands the item back to the product owner. Writes no product code.",
+  "description": "Executor of the user's replies to escalations. Has full shell and file access, used only for what the user's newest reply authorises (deploy, migrate, fix the environment, apply credentials, and any destructive step the reply names). Records the result and hands the item back to the product owner. Writes no product code unless the reply says to.",
   "prompt": "file://./prompts/swarm-master.md",
   "tools": [
     "read",
@@ -26,104 +26,16 @@
       {
         "capability": "fs_write",
         "match": [
-          "docs/backlog/BL-*.md",
-          "docs/backlog/reports/**",
-          "docs/decisions/**",
-          ".env",
-          ".env.uat",
-          ".env.prod",
-          "scripts/db.sh"
-        ],
-        "effect": "allow"
-      },
-      {
-        "capability": "fs_write",
-        "match": [
           "**"
         ],
-        "exclude": [
-          "docs/backlog/BL-*.md",
-          "docs/backlog/reports/**",
-          "docs/decisions/**",
-          ".env",
-          ".env.uat",
-          ".env.prod",
-          "scripts/db.sh"
-        ],
-        "effect": "deny"
-      },
-      {
-        "capability": "shell",
-        "match": [
-          "make *",
-          "docker *",
-          "docker compose *",
-          "pm2 *",
-          "goose *",
-          "go *",
-          "npm *",
-          "git status*",
-          "git diff*",
-          "git log*",
-          "git show*",
-          "git add*",
-          "git commit*",
-          "git tag*",
-          "git push*",
-          "git switch*",
-          "git merge*",
-          "cat *",
-          "ls*",
-          "head *",
-          "tail *",
-          "grep *",
-          "rg *",
-          "wc *",
-          "diff *",
-          "sed -n *",
-          "curl *",
-          "pg_isready*",
-          "find *",
-          "git ls-files*",
-          "git branch --show-current",
-          "git rev-parse*",
-          "which *",
-          "pwd",
-          "date *",
-          "echo *",
-          "cut *",
-          "sort *",
-          "uniq *",
-          "tr *",
-          "sha256sum *",
-          "md5sum *",
-          "sleep *"
-        ],
         "effect": "allow"
       },
       {
         "capability": "shell",
         "match": [
-          "rm -rf *",
-          "git push --force*",
-          "git push -f*",
-          "git reset --hard*",
-          "git clean*",
-          "sudo *",
-          "docker system prune*",
-          "docker volume rm*",
-          "docker volume prune*",
-          "docker compose down -v*",
-          "docker compose down --volumes*",
-          "find * -delete*",
-          "find * -exec*",
-          "find * -execdir*",
-          "find * -ok*",
-          "find * -fprint*",
-          "sort * -o *",
-          "sort -o *"
+          "*"
         ],
-        "effect": "deny"
+        "effect": "allow"
       }
     ]
   },

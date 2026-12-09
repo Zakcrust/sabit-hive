@@ -18,7 +18,7 @@ The scheduler runs many projects, each in `<projectsDir>/<name>` with its own ba
 | `swarm-frontend` | `frontend/**` except `schema.d.ts` | `03-frontend` |
 | `swarm-qa` | `docs/backlog/reports/**`, test files. Never fixes product code. | `04-verify` |
 | `swarm-tech-writer` | `docs/user/**` | `05-user-docs` |
-| `swarm-master` | `docs/backlog/BL-*.md`, `docs/backlog/reports/**`, `docs/decisions/**`, `.env`, `.env.uat`, `.env.prod`. Runs `make`, `docker`, `git push` (never force) to carry out the user's reply to an escalation. Writes no product code. | `autonomy.md` |
+| `swarm-master` | Full shell and file access, used only for what the user's newest reply authorises. Runs only when the newest handoff row is the user's reply (an item handed to it by another agent goes to `swarm-po`, which escalates for a yes). A destructive step (force-push, `rm -rf`, dropping data, `sudo`) needs the reply to name it. Writes no product code unless the reply says to. | `autonomy.md` |
 
 Every agent also edits its own backlog item. Writes outside the table are denied by the agent's permission rules.
 
@@ -76,9 +76,9 @@ make hive-monitor    # monitor only, starts no agents and no Telegram bot
 If `agy` or `kiro-cli` is not on `$PATH`, set `SWARM_AGY_BIN` or `SWARM_KIRO_BIN` in `.env` (and optionally `SWARM_RUNNER=auto|agy|kiro`, or `--runner`). Custom agent definitions in `.agents/agents/*/agent.md` (for `agy`) must declare `tools:` (`read_file`, `write_file`, `edit_file`, `run_command`) in YAML frontmatter, while `.kiro/agents/*.json` configures `kiro-cli`. For `swarm-ux` FigCraft MCP integration (`figcraft-cli` + `FigCraft.app`), see `figcraft.md`.
 
 - **Agents:** who is running what, and the last thing they said.
-- **Feed:** every message, tool call, tool result, handoff, question and answer, live. Filter by agent, item or run. Tool calls are off by default.
+- **Feed:** three lists of the live event log. *Events* are messages (rendered as Markdown), handoffs, questions, answers, run starts and ends; *Tasks* is one row per run with agent, item, mode, status, time taken, tool count and credits; *Tool calls* is one row per call with its input and output. All three share a search box (every word must match, in any order), the agent, item and run filters, and a Newest or Oldest first button. In Tasks and Tool calls every column header sorts. A toast appears when a task starts while the page is open; the Toasts switch in the header mutes it.
 - **Board:** backlog items by stage, with handoffs and questions.
-- **Interactions:** who handed to or asked whom, from the handoff and question rows, plus the latest list.
+- **Interactions:** a map of who handed to, asked or answered whom, with the router in the middle, and the same facts as a searchable, sortable list. Click an agent (or focus it and press Enter) to narrow the list to it.
 - **Decisions:** records in `docs/decisions/`, with assumptions flagged.
 - **Escalations:** a red banner with a reply box. **New goal** and **Pause** are in the header.
 

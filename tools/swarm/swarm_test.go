@@ -63,7 +63,10 @@ func TestDecide(t *testing.T) {
 		{Item{Status: "ready", Stage: "done"}, full, "skip", "", ""},
 		{Item{Status: "ready", Stage: "api", Owner: "ghost"}, full, "run", "swarm-po", "route"},
 		{Item{Status: "weird", Stage: "api", Owner: "swarm-ba"}, full, "run", "swarm-po", "route"},
-		{Item{Status: "ready", Stage: "build", Owner: "swarm-master"}, full, "run", "swarm-master", "execute"},
+		{Item{Status: "ready", Stage: "build", Owner: "swarm-master", Handoffs: []Row{{"2026-01-01", "user", "swarm-master", "Answered escalation: E1", "deploy"}}}, full, "run", "swarm-master", "execute"},
+		// handed over by another agent, not by the user: the router decides, the full-access executor does not run
+		{Item{Status: "ready", Stage: "build", Owner: "swarm-master", Handoffs: []Row{{"2026-01-01", "swarm-po", "swarm-master", "run the migration", "go"}}}, full, "run", "swarm-po", "route"},
+		{Item{Status: "ready", Stage: "build", Owner: "swarm-master"}, full, "run", "swarm-po", "route"},
 	}
 	roles["swarm-master"] = true
 	for i, c := range cases {
@@ -1742,5 +1745,63 @@ func TestContentStudioProjectIsCreatedFromTheRealPreset(t *testing.T) {
 	}
 	if v := p.S.P.validateBacklog("BL-001.md", mustRead(t, filepath.Join(p.Root, items[0].Path))); len(v) != 0 {
 		t.Fatalf("revise item invalid: %v", v)
+	}
+}
+
+func TestExecutorOnlyRunsOnTheUsersReply(t *testing.T) {
+	root := repo(t)
+	s := startSched(t, root, defaultConfig(), "happy")
+	s.Roles["swarm-master"] = true
+	it := Item{ID: "BL-001", Stage: "build", Owner: "swarm-master", Status: "ready", Path: "docs/backlog/BL-001.md",
+		Handoffs: []Row{{"2026-01-01", "swarm-qa", "swarm-master", "needs a deploy", "go"}}}
+	a := s.P.decide(it, s.Cfg, s.Roles)
+	if a.Agent != "swarm-po" || a.Mode != "route" {
+		t.Fatalf("a handoff from an agent must not reach the executor: %+v", a)
+	}
+	task := s.P.buildTask(it, a, s.Cfg)
+	if !strings.Contains(task, "runs only on the user's own reply") || !strings.Contains(task, "status escalated") {
+		t.Fatalf("the router is not told to ask the user: %s", task)
+	}
+	it.Handoffs = append(it.Handoffs, Row{"2026-01-02", "user", "swarm-master", "Answered escalation: E1", "yes, deploy"})
+	if a := s.P.decide(it, s.Cfg, s.Roles); a.Agent != "swarm-master" || a.Mode != "execute" {
+		t.Fatalf("the user's reply must reach the executor: %+v", a)
+	}
+}
+
+func TestExecutorAgentHasFullAccess(t *testing.T) {
+	var def struct {
+		Tools       []string `json:"tools"`
+		Permissions struct {
+			Rules []struct {
+				Capability string   `json:"capability"`
+				Match      []string `json:"match"`
+				Exclude    []string `json:"exclude"`
+				Effect     string   `json:"effect"`
+			} `json:"rules"`
+		} `json:"permissions"`
+	}
+	if err := json.Unmarshal([]byte(mustRead(t, "../../.kiro/agents/swarm-master.json")), &def); err != nil {
+		t.Fatal(err)
+	}
+	var shell, write bool
+	for _, r := range def.Permissions.Rules {
+		if r.Effect == "deny" {
+			t.Errorf("the executor has a deny rule: %+v", r)
+		}
+		if r.Capability == "shell" && r.Effect == "allow" && len(r.Match) == 1 && r.Match[0] == "*" && len(r.Exclude) == 0 {
+			shell = true
+		}
+		if r.Capability == "fs_write" && r.Effect == "allow" && len(r.Match) == 1 && r.Match[0] == "**" && len(r.Exclude) == 0 {
+			write = true
+		}
+	}
+	if !shell || !write {
+		t.Fatalf("shell all=%v write all=%v", shell, write)
+	}
+	prompt := mustRead(t, "../../.kiro/agents/prompts/swarm-master.md")
+	for _, want := range []string{"only when the reply names it", "A general \"yes\""} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("prompt lost the rule %q", want)
+		}
 	}
 }

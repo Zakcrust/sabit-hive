@@ -133,6 +133,12 @@ async function selectProject(name) {
   $("f-run").value = "";
   $("f-agent").value = "";
   $("f-item").value = "";
+  $("f-q").value = "";
+  $("i-q").value = "";
+  $("b-q").value = "";
+  ig.node = null; ig.sig = ""; ig.tableSig = ""; ig.limit = 50;
+  fv.limit = { tasks: 200, tools: 200 };
+  clearToasts();
   const u = new URL(location.href);
   if (name) u.searchParams.set("project", name); else u.searchParams.delete("project");
   history.replaceState(null, "", u);
@@ -324,9 +330,16 @@ function track(it) {
   return h("span", { class: "track", role: "img", "aria-label": `Stage ${stageOf(it)}, ${idx + 1} of ${stages.length}` }, segs);
 }
 
+function initBoard() {
+  $("b-q").addEventListener("input", renderItems);
+}
+
 function renderItems() {
-  $("board-empty").hidden = state.items.length > 0;
-  $("board").replaceChildren(...state.items.map((it) => {
+  const q = $("b-q").value;
+  const items = state.items.filter((it) => matchesQuery(q, [it.id, it.title, it.stage, it.status, it.owner, it.kind, it.req].join("\n")));
+  $("board-empty").textContent = state.items.length ? "No items match." : "No items. Add a goal.";
+  $("board-empty").hidden = items.length > 0;
+  $("board").replaceChildren(...items.map((it) => {
     const hand = it.handoffs || [], qs = it.questions || [];
     return h("li", { class: "item" + (it.status === "done" ? " done" : "") },
       h("div", { class: "head" }, h("span", { class: "id" }, it.id), h("span", { class: "t" }, it.title), it.kind && state.preset && it.kind !== state.preset.defaultPipeline ? h("span", { class: "mono" }, it.kind) : null),
@@ -348,136 +361,6 @@ function renderDecisions() {
   ul.replaceChildren(...state.decisions.map((d) => h("li", {},
     h("strong", {}, `${d.id} ${d.title}`), d.assumption ? " (assumption)" : "",
     h("div", { class: "meta" }, `${short(d.by)}, ${d.date}, ${d.path}`))));
-}
-
-/* ---------- feed ---------- */
-
-function passes(e) {
-  const a = $("f-agent").value, i = $("f-item").value, r = $("f-run").value.trim();
-  if (a && e.agent !== a && e.from !== a && e.to !== a) return false;
-  if (i && e.item !== i) return false;
-  if (r && e.run !== r) return false;
-  if (!$("f-tools").checked && (e.kind === "tool" || e.kind === "tool_result")) return false;
-  return true;
-}
-
-function more(label, text) {
-  return text ? h("details", {}, h("summary", {}, label), h("pre", { tabindex: "0" }, text)) : null;
-}
-
-function evNode(e) {
-  const who = h("div", { class: "who" });
-  if (e.agent) who.append(h("span", { class: "a" }, short(e.agent)));
-  if (e.item) who.append(h("span", {}, e.item));
-  if (e.run) who.append(h("span", {}, e.run));
-  let body;
-  switch (e.kind) {
-    case "run_start": body = h("div", { class: "body" }, `Started ${e.text}`, more("Task", e.detail)); break;
-    case "run_end": body = h("div", { class: "body" }, `${e.status === "ok" ? "Finished" : "Failed"}${e.credits ? `, ${e.credits.toFixed(2)} credits` : ""}`, more("Result", e.text)); break;
-    case "tool": body = h("div", { class: "body" }, h("span", { class: "k" }, e.status || "tool"), e.text, more("Input", e.detail)); break;
-    case "tool_result": body = h("div", { class: "body" }, `${e.status}: ${e.text || ""}`, more("Output", e.detail)); break;
-    case "handoff": body = h("div", { class: "body" }, `${short(e.from)} to ${short(e.to)}: ${e.text}`, e.detail ? h("div", { class: "meta" }, `Next: ${e.detail}`) : null); break;
-    case "question": body = h("div", { class: "body" }, `${short(e.from)} asks ${short(e.to)}: ${e.text}`); break;
-    case "answer": body = h("div", { class: "body" }, `${short(e.from)} answers ${short(e.to)}: ${e.text}`); break;
-    case "escalation": body = h("div", { class: "body" }, e.text); break;
-    default: body = h("div", { class: "body" }, e.text, more("More", e.detail));
-  }
-  return h("li", { class: `ev ${e.kind} ${e.kind === "tool_result" ? e.status : ""}` }, h("time", { datetime: e.ts }, clock(e.ts)), who.children.length ? who : null, body);
-}
-
-function renderFeed(full) {
-  const feed = $("feed");
-  if (full) { feed.replaceChildren(); renderedSeq = 0; }
-  const fresh = events.filter((e) => e.seq > renderedSeq && passes(e));
-  for (const e of fresh) feed.append(evNode(e));
-  renderedSeq = events.length ? events[events.length - 1].seq : 0;
-  while (feed.children.length > 1500) feed.firstChild.remove();
-  if ($("f-follow").checked && fresh.length) feed.lastElementChild.scrollIntoView({ block: "end" });
-  renderFeedEmpty();
-}
-
-function renderFeedEmpty() {
-  const p = $("feed-empty");
-  let msg = "";
-  if (eventsFailed) msg = "Could not load events. Reload the page.";
-  else if (!eventsLoaded) msg = "Loading events.";
-  else if (!$("feed").children.length) msg = events.length ? "No events match these filters." : "No events yet. Add a goal to start.";
-  p.textContent = msg;
-  p.hidden = !msg;
-}
-
-function onEvent(e) {
-  if (e.seq <= lastSeq) return;
-  lastSeq = e.seq;
-  events.push(e);
-  if (events.length > 5000) events = events.slice(-5000);
-  renderFeed(false);
-  if (["handoff", "question", "answer"].includes(e.kind)) renderGraph();
-  if (["run_start", "run_end", "escalation", "handoff"].includes(e.kind)) refreshState();
-}
-
-/* ---------- interactions graph ---------- */
-
-function renderGraph() {
-  if (!state) return;
-  const svg = $("graph");
-  const names = [...state.agents.map((a) => a.name), "user"];
-  const inter = events.filter((e) => ["handoff", "question", "answer"].includes(e.kind));
-  $("graph-empty").hidden = inter.length > 0;
-  const cx = 320, cy = 230, R = 175;
-  const pos = {};
-  names.forEach((n, i) => {
-    const a = (2 * Math.PI * i) / names.length - Math.PI / 2;
-    pos[n] = [cx + R * Math.cos(a), cy + R * Math.sin(a)];
-  });
-  const drawn = inter.filter((e) => pos[e.from] && pos[e.to]);
-  const agg = new Map();
-  for (const e of drawn) {
-    const k = `${e.kind}|${e.from}|${e.to}`;
-    agg.set(k, (agg.get(k) || 0) + 1);
-  }
-  const lastKey = drawn.length ? `${drawn.at(-1).kind}|${drawn.at(-1).from}|${drawn.at(-1).to}` : "";
-  const NS = "http://www.w3.org/2000/svg";
-  const s = (tag, attrs, text) => {
-    const el = document.createElementNS(NS, tag);
-    for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v);
-    if (text != null) el.textContent = text;
-    return el;
-  };
-  const kids = [];
-  const defs = s("defs");
-  const m = s("marker", { id: "arr", viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 9, markerHeight: 9, markerUnits: "userSpaceOnUse", orient: "auto-start-reverse" });
-  m.append(s("path", { d: "M0 0L10 5L0 10z", fill: "context-stroke" }));
-  defs.append(m);
-  kids.push(defs);
-  for (const [k, n] of agg) {
-    const [kind, f, t] = k.split("|");
-    const [x1, y1] = pos[f], [x2, y2] = pos[t];
-    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
-    const ux = dx / len, uy = dy / len;
-    const off = 14 * (kind === "handoff" ? 0 : kind === "question" ? 1 : -1);
-    const sx = x1 + ux * 26 - uy * off, sy = y1 + uy * 26 + ux * off;
-    const ex = x2 - ux * 30 - uy * off, ey = y2 - uy * 30 + ux * off;
-    kids.push(s("line", { class: `edge ${kind}${k === lastKey ? " latest" : ""}`, x1: sx, y1: sy, x2: ex, y2: ey, "stroke-width": 1 + Math.min(5, Math.log2(n + 1) * 1.5), "marker-end": "url(#arr)" }));
-    kids.push(s("text", { class: "count", x: (sx + ex) / 2, y: (sy + ey) / 2 + 4, "text-anchor": "middle" }, String(n)));
-  }
-  for (const n of names) {
-    const a = state.agents.find((x) => x.name === n);
-    const g = s("g", { class: "node" + (a && a.status === "running" ? " running" : "") });
-    g.append(s("circle", { cx: pos[n][0], cy: pos[n][1], r: 24 }));
-    g.append(s("text", { x: pos[n][0], y: pos[n][1] + 42, "text-anchor": "middle" }, short(n) || n));
-    kids.push(g);
-  }
-  svg.replaceChildren(...kids);
-
-  $("inter").replaceChildren(...inter.slice(-15).reverse().map((e) =>
-    h("tr", {},
-      h("td", { "data-label": "Time" }, clock(e.ts)),
-      h("td", { "data-label": "From" }, short(e.from)),
-      h("td", { "data-label": "To" }, short(e.to)),
-      h("td", { "data-label": "Type" }, e.kind),
-      h("td", { "data-label": "Item" }, e.item || ""),
-      h("td", { "data-label": "Note" }, e.text || ""))));
 }
 
 /* ---------- docs viewer ---------- */
@@ -800,8 +683,6 @@ tabs.forEach((t, i) => {
   });
 });
 
-for (const id of ["f-agent", "f-item", "f-tools"]) $(id).addEventListener("change", () => renderFeed(true));
-$("f-run").addEventListener("input", () => renderFeed(true));
 
 $("toggle-run").addEventListener("click", async () => {
   await post(api(state.paused ? "/resume" : "/pause"));
@@ -914,6 +795,10 @@ $("manage-form").addEventListener("submit", async (ev) => {
 });
 
 async function start() {
+  initActivity();
+  initGraph();
+  initToasts();
+  initBoard();
   await refreshProjects();
   setInterval(async () => { await refreshProjects(); await refreshState(); }, 4000);
 }
