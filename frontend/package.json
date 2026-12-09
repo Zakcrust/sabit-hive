@@ -18,7 +18,7 @@
 		"format": "prettier --write .",
 		"test:unit": "vitest",
 		"test": "npm run test:unit -- --run && npm run test:e2e",
-		"test:e2e": "(playwright install || test -n \"$PW_CHROMIUM_PATH\") && playwright test"
+		"test:e2e": "(test -n \"$PW_CHROMIUM_PATH\" || playwright install) && playwright test"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
