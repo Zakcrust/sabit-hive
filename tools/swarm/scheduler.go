@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -111,6 +112,7 @@ type RunInfo struct {
 	Start   time.Time `json:"start"`
 	End     time.Time `json:"end,omitempty"`
 	Status  string    `json:"status"`
+	Model   string    `json:"model,omitempty"`
 	Credits float64   `json:"credits"`
 	Last    string    `json:"last,omitempty"`
 }
@@ -133,6 +135,14 @@ type Sched struct {
 	attempts    map[string]int
 	seenProblem map[string]bool
 	credits     float64
+	// Today's spend for MaxCreditsPerDay: day is the local date the total belongs to. dayPaused means the
+	// project is paused by the daily cap; dayOverride is the date the user resumed it anyway.
+	day         string
+	dayCredits  float64
+	dayPaused   bool
+	dayOverride string
+	stageRuns   map[string]int // "BL-001|build" -> runs started at that stage, for MaxRunsPerStage
+	now         func() time.Time
 	paused      bool
 	pauseReason string
 	runSeq      int
@@ -149,8 +159,40 @@ func newSched(root string, cfg Config, hub *Hub, r Runner) *Sched {
 	for _, p := range km {
 		roles[strings.TrimSuffix(filepath.Base(p), ".json")] = true
 	}
-	return &Sched{Root: root, Cfg: cfg, Hub: hub, Runner: r, Roles: roles, P: defaultPreset(),
-		inflight: map[string]bool{}, running: map[string]*RunInfo{}, attempts: map[string]int{}, seenProblem: map[string]bool{}}
+	s := &Sched{Root: root, Cfg: cfg, Hub: hub, Runner: r, Roles: roles, P: defaultPreset(), now: time.Now,
+		inflight: map[string]bool{}, running: map[string]*RunInfo{}, attempts: map[string]int{}, seenProblem: map[string]bool{}, stageRuns: map[string]int{}}
+	s.day = s.today()
+	for _, e := range hub.Since(0, 0) {
+		// Run ids continue after the highest one in the log, so a restart does not reuse r0001.
+		if n, err := strconv.Atoi(strings.TrimPrefix(e.Run, "r")); err == nil && strings.HasPrefix(e.Run, "r") && n > s.runSeq {
+			s.runSeq = n
+		}
+		if e.Kind == "run_end" && e.TS.Local().Format("2006-01-02") == s.day {
+			s.dayCredits += e.Credits
+		}
+	}
+	return s
+}
+
+func (s *Sched) today() string { return s.now().Format("2006-01-02") }
+
+// rollDay starts a new daily total when the date changed. It reports whether the daily cap had paused the project,
+// so the caller can resume it. The caller holds s.mu.
+func (s *Sched) rollDay() (resume bool) {
+	d := s.today()
+	if d == s.day {
+		return false
+	}
+	s.day, s.dayCredits = d, 0
+	resume = s.dayPaused
+	s.dayPaused = false
+	return resume
+}
+
+// modelFor picks the model for a run. failures is how many runs on the same work failed or changed nothing.
+func (s *Sched) modelFor(spec *RunSpec, failures int) {
+	t := s.P.Models.pick(spec.Agent, spec.Mode, failures)
+	spec.Model, spec.Effort = t.Model, t.Effort
 }
 
 func (s *Sched) Pause(reason string) {
@@ -163,6 +205,10 @@ func (s *Sched) Pause(reason string) {
 func (s *Sched) Resume() {
 	s.mu.Lock()
 	s.paused, s.pauseReason = false, ""
+	if s.dayPaused {
+		// The user resumed a project the daily cap paused: let it run for the rest of today.
+		s.dayPaused, s.dayOverride = false, s.day
+	}
 	s.mu.Unlock()
 	s.Hub.Emit(Event{Kind: "system", Text: "resumed"})
 }
@@ -189,6 +235,12 @@ func (s *Sched) capacity() bool {
 // Tick starts as many runs as capacity allows. Escalations are applied inline.
 func (s *Sched) Tick(ctx context.Context) {
 	s.mu.Lock()
+	if s.rollDay() {
+		s.mu.Unlock()
+		s.Resume()
+		s.Hub.Emit(Event{Kind: "system", Text: "new day: the daily credit budget is reset"})
+		s.mu.Lock()
+	}
 	if s.paused {
 		s.mu.Unlock()
 		return
@@ -214,7 +266,12 @@ func (s *Sched) Tick(ctx context.Context) {
 			s.mu.Unlock()
 			if ok {
 				task := strings.NewReplacer("{{goal}}", g, "{{autonomy}}", s.Cfg.Autonomy).Replace(pl.PlanTask)
-				s.start(ctx, key, RunSpec{Agent: s.P.Router, Item: "", Mode: "goal", Task: task}, nil)
+				spec := RunSpec{Agent: s.P.Router, Item: "", Mode: "goal", Task: task}
+				s.mu.Lock()
+				failures := s.attempts[key]
+				s.mu.Unlock()
+				s.modelFor(&spec, failures)
+				s.start(ctx, key, spec, nil)
 			}
 		}
 	}
@@ -244,13 +301,23 @@ func (s *Sched) Tick(ctx context.Context) {
 			}
 			s.mu.Lock()
 			ok := !s.inflight[it.ID] && s.capacity() && !s.paused
-			if ok {
+			sk := it.ID + "|" + it.Stage
+			capped := ok && s.Cfg.MaxRunsPerStage > 0 && s.stageRuns[sk] >= s.Cfg.MaxRunsPerStage
+			if ok && !capped {
 				s.inflight[it.ID] = true
+				s.stageRuns[sk]++
 			}
+			failures := s.attempts[it.ID]
 			s.mu.Unlock()
+			if capped {
+				s.escalate(it, fmt.Sprintf("E5: %d runs at stage %s without leaving it. Recommended: read the last handoff rows, then reply with what to do, or move the item on by hand.", s.Cfg.MaxRunsPerStage, it.Stage))
+				continue
+			}
 			if ok {
 				it := it
-				s.start(ctx, it.ID, RunSpec{Agent: a.Agent, Item: it.ID, Mode: a.Mode, Task: s.P.buildTask(it, a, s.Cfg)}, &it)
+				spec := RunSpec{Agent: a.Agent, Item: it.ID, Mode: a.Mode, Task: s.P.buildTask(it, a, s.Cfg)}
+				s.modelFor(&spec, failures)
+				s.start(ctx, it.ID, spec, &it)
 			}
 		}
 	}
@@ -260,11 +327,11 @@ func (s *Sched) start(ctx context.Context, key string, spec RunSpec, before *Ite
 	s.mu.Lock()
 	s.runSeq++
 	id := fmt.Sprintf("r%04d", s.runSeq)
-	ri := &RunInfo{ID: id, Agent: spec.Agent, Item: spec.Item, Mode: spec.Mode, Start: time.Now().UTC(), Status: "running"}
+	ri := &RunInfo{ID: id, Agent: spec.Agent, Item: spec.Item, Mode: spec.Mode, Model: spec.Model, Start: time.Now().UTC(), Status: "running"}
 	s.running[id] = ri
 	s.mu.Unlock()
 
-	s.Hub.Emit(Event{Run: id, Agent: spec.Agent, Item: spec.Item, Kind: "run_start", Text: spec.Mode, Detail: clip(spec.Task, 1200)})
+	s.Hub.Emit(Event{Run: id, Agent: spec.Agent, Item: spec.Item, Kind: "run_start", Text: spec.Mode, Detail: clip(spec.Task, 1200), Model: spec.Model})
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
@@ -279,6 +346,9 @@ func (s *Sched) start(ctx context.Context, key string, spec RunSpec, before *Ite
 			}
 		}
 		openFigCraftForAgent(spec.Agent)
+		if s.Cfg.IdleMinutes > 0 {
+			spec.Idle = time.Duration(s.Cfg.IdleMinutes) * time.Minute
+		}
 		res := s.Runner.Run(rctx, id, spec, emit)
 
 		status := "ok"
@@ -288,6 +358,13 @@ func (s *Sched) start(ctx context.Context, key string, spec RunSpec, before *Ite
 		s.mu.Lock()
 		ri.End, ri.Status, ri.Credits = time.Now().UTC(), status, res.Credits
 		s.credits += res.Credits
+		resumeDay := s.rollDay()
+		s.dayCredits += res.Credits
+		overDay := s.Cfg.MaxCreditsPerDay > 0 && s.dayCredits >= s.Cfg.MaxCreditsPerDay && !s.dayPaused && s.dayOverride != s.day
+		if overDay {
+			s.dayPaused = true
+		}
+		dayUsed := s.dayCredits
 		s.history = append(s.history, *ri)
 		if len(s.history) > 100 {
 			s.history = s.history[len(s.history)-100:]
@@ -295,18 +372,28 @@ func (s *Sched) start(ctx context.Context, key string, spec RunSpec, before *Ite
 		delete(s.running, id)
 		over := s.Cfg.MaxCredits > 0 && s.credits >= s.Cfg.MaxCredits
 		s.mu.Unlock()
-		s.Hub.Emit(Event{Run: id, Agent: spec.Agent, Item: spec.Item, Kind: "run_end", Status: status, Text: clip(firstNonEmpty(res.Err, res.Final), 600), Credits: res.Credits})
+		s.Hub.Emit(Event{Run: id, Agent: spec.Agent, Item: spec.Item, Kind: "run_end", Status: status, Text: clip(firstNonEmpty(res.Err, res.Final), 600), Credits: res.Credits, Model: spec.Model})
 
 		if before != nil {
 			s.afterRun(*before, res)
 		} else if strings.HasPrefix(key, "goal:") {
 			s.afterGoal(strings.TrimPrefix(key, "goal:"), res)
 		}
+		stage := ""
+		if before != nil {
+			stage = before.Stage
+		}
+		s.checkpoint(spec, id, stage, firstNonEmpty(res.Final, res.Err))
 		s.mu.Lock()
 		delete(s.inflight, key)
 		s.mu.Unlock()
+		if resumeDay {
+			s.Resume()
+		}
 		if over {
 			s.Pause(fmt.Sprintf("E6: credit budget %.1f reached (%.1f used)", s.Cfg.MaxCredits, s.credits))
+		} else if overDay {
+			s.Pause(fmt.Sprintf("E6: daily credit budget %.0f reached (%.1f used today). Resumes by itself tomorrow; Resume now to keep going today.", s.Cfg.MaxCreditsPerDay, dayUsed))
 		}
 	}()
 }
@@ -344,7 +431,9 @@ func (s *Sched) checkDocs(ctx context.Context) map[string]bool {
 		}
 		s.mu.Unlock()
 		if ok {
-			s.start(ctx, key, RunSpec{Agent: s.P.Router, Item: filepath.Base(p.Path), Mode: "repair", Task: s.P.repairTask(*p, s.Cfg)}, nil)
+			spec := RunSpec{Agent: s.P.Router, Item: filepath.Base(p.Path), Mode: "repair", Task: s.P.repairTask(*p, s.Cfg)}
+			s.modelFor(&spec, p.Repairs-1)
+			s.start(ctx, key, spec, nil)
 		}
 	}
 	s.mu.Lock()
@@ -546,6 +635,11 @@ func (s *Sched) Answer(id, text string) error {
 		}
 		s.mu.Lock()
 		s.attempts[id] = 0
+		for k := range s.stageRuns { // the user's reply gives the item a fresh run budget
+			if strings.HasPrefix(k, id+"|") {
+				delete(s.stageRuns, k)
+			}
+		}
 		s.mu.Unlock()
 		s.Hub.Emit(Event{Item: id, Kind: "answer", From: "user", To: next, Text: text})
 		return nil

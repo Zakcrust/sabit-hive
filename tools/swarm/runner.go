@@ -11,14 +11,20 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
 type RunSpec struct {
-	Agent string
-	Item  string
-	Mode  string
-	Task  string
+	Agent  string
+	Item   string
+	Mode   string
+	Task   string
+	Model  string // empty: the CLI's default
+	Effort string
+	// Idle ends the run when the agent has been silent this long with no tool call in
+	// flight (zero: never). The scheduler sets it from idleMinutes for every agent.
+	Idle time.Duration
 }
 
 type RunResult struct {
@@ -173,11 +179,42 @@ func checkKiro(bin string) AgyStatus {
 	)
 }
 
-func runCLI(ctx context.Context, bin string, args []string, root, runID string, spec RunSpec, emit func(Event), parse func(io.Reader, Event, func(Event)) RunResult) RunResult {
-	cmd := exec.CommandContext(ctx, bin, args...)
+// A headless Kiro session stays open while a background job (a dev server the agent
+// started, for example) is still running, and wakes the agent every ten minutes. An
+// agent without a way to stop that job would sit there until the run timeout, so a run
+// that is silent with no tool in flight is treated as over (RunSpec.Idle).
+
+// idleTick is how often the watchdog looks at the run.
+var idleTick = 15 * time.Second
+
+// idleWatch cancels the run when it has been silent for idle with no tool call in flight.
+// It reports through fired whether it was the one that ended the run.
+func idleWatch(ctx context.Context, idle time.Duration, last, inflight *atomic.Int64, fired *atomic.Bool, stop context.CancelFunc) {
+	t := time.NewTicker(idleTick)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if inflight.Load() <= 0 && time.Since(time.Unix(0, last.Load())) >= idle {
+				fired.Store(true)
+				stop()
+				return
+			}
+		}
+	}
+}
+
+func runCLI(ctx context.Context, bin string, args []string, root, runID string, spec RunSpec, idle time.Duration, emit func(Event), parse func(io.Reader, Event, func(Event)) RunResult) RunResult {
+	cctx, stop := context.WithCancel(ctx)
+	defer stop()
+	cmd := exec.CommandContext(cctx, bin, args...)
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "NO_COLOR=1")
-	killTree(cmd)
+	// Run ids restart at r0001 with each swarm process, so the swarm's pid keeps tags unique.
+	tag := fmt.Sprintf("%d-%s", os.Getpid(), runID)
+	tagRun(cmd, tag)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return RunResult{Err: err.Error()}
@@ -188,9 +225,35 @@ func runCLI(ctx context.Context, bin string, args []string, root, runID string, 
 		return RunResult{Err: err.Error()}
 	}
 	base := Event{Run: runID, Agent: spec.Agent, Item: spec.Item}
+	var last, inflight atomic.Int64
+	var idled atomic.Bool
+	last.Store(time.Now().UnixNano())
+	if idle > 0 {
+		inner := emit
+		emit = func(e Event) {
+			switch e.Kind {
+			case "tool":
+				inflight.Add(1)
+			case "tool_result":
+				inflight.Add(-1)
+			}
+			last.Store(time.Now().UnixNano())
+			inner(e)
+		}
+		go idleWatch(cctx, idle, &last, &inflight, &idled, stop)
+	}
 	res := parse(stdout, base, emit)
 	werr := cmd.Wait()
-	if ctx.Err() != nil {
+	// Servers or daemons the agent started and left behind end with the run.
+	reapTag(tag)
+	if idled.Load() && ctx.Err() == nil {
+		// The agent's turn was over and only a leftover job kept the process alive. What
+		// the agent changed is judged by the scheduler from the item, as for any run.
+		res.OK, res.Err = true, ""
+		e := base
+		e.Kind, e.Text = "system", fmt.Sprintf("run ended by the idle watchdog: no activity for %s and no tool running", idle)
+		emit(e)
+	} else if ctx.Err() != nil {
 		res.OK = false
 		res.Err = "run timed out or was cancelled"
 	} else if werr != nil {
@@ -207,12 +270,22 @@ func runCLI(ctx context.Context, bin string, args []string, root, runID string, 
 
 func (a *AgyRunner) Run(ctx context.Context, runID string, spec RunSpec, emit func(Event)) RunResult {
 	args := []string{"-p", spec.Task, "--agent", spec.Agent, "--output-format", "stream-json", "--dangerously-skip-permissions"}
-	return runCLI(ctx, a.Bin, args, a.Root, runID, spec, emit, parseStream)
+	return runCLI(ctx, a.Bin, args, a.Root, runID, spec, spec.Idle, emit, parseStream)
 }
 
 func (k *KiroRunner) Run(ctx context.Context, runID string, spec RunSpec, emit func(Event)) RunResult {
-	args := []string{"chat", "--agent", spec.Agent, "--output-format", "stream-json", "--trust-workspace", spec.Task}
-	return runCLI(ctx, k.Bin, args, k.Root, runID, spec, emit, parseKiroStream)
+	return runCLI(ctx, k.Bin, kiroArgs(spec), k.Root, runID, spec, spec.Idle, emit, parseKiroStream)
+}
+
+func kiroArgs(spec RunSpec) []string {
+	args := []string{"chat", "--agent", spec.Agent, "--output-format", "stream-json", "--trust-workspace"}
+	if spec.Model != "" {
+		args = append(args, "--model", spec.Model)
+	}
+	if spec.Effort != "" {
+		args = append(args, "--effort", spec.Effort)
+	}
+	return append(args, spec.Task)
 }
 
 type limitedWriter struct {

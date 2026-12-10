@@ -24,6 +24,7 @@ type Event struct {
 	From    string    `json:"from,omitempty"`
 	To      string    `json:"to,omitempty"`
 	Credits float64   `json:"credits,omitempty"`
+	Model   string    `json:"model,omitempty"`
 }
 
 const keepInMemory = 20000

@@ -62,6 +62,8 @@ type State struct {
 	Monitor     bool         `json:"monitorOnly"`
 	Credits     float64      `json:"credits"`
 	MaxCredits  float64      `json:"maxCredits"`
+	DayCredits  float64      `json:"dayCredits"`
+	MaxPerDay   float64      `json:"maxCreditsPerDay"`
 	LastSeq     int64        `json:"lastSeq"`
 	Agents      []AgentState `json:"agents"`
 	Items       []Item       `json:"items"`
@@ -76,7 +78,8 @@ func (v *Server) state(s *Sched) State {
 	items, _ := loadItems(s.Root)
 	s.mu.Lock()
 	st := State{Autonomy: s.Cfg.Autonomy, Parallel: s.Cfg.Parallel, Paused: s.paused, PauseReason: s.pauseReason,
-		Monitor: v.NoRun, Credits: s.credits, MaxCredits: s.Cfg.MaxCredits, Items: items}
+		Monitor: v.NoRun, Credits: s.credits, MaxCredits: s.Cfg.MaxCredits, Items: items,
+		DayCredits: s.dayCredits, MaxPerDay: s.Cfg.MaxCreditsPerDay}
 	byAgent := map[string]*RunInfo{}
 	for _, r := range s.running {
 		byAgent[r.Agent] = r

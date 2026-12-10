@@ -18,9 +18,20 @@ type Config struct {
 	MaxCredits        float64 `json:"maxCredits"`
 	PollSeconds       int     `json:"pollSeconds"`
 	RunTimeoutMinutes int     `json:"runTimeoutMinutes"`
+	// IdleMinutes ends a run whose agent is silent this long with no tool call in flight
+	// (default 8, negative turns it off). It frees runs a leftover background job holds open.
+	IdleMinutes int `json:"idleMinutes"`
 	// MockupReview holds every finished mockup batch for the user (E8) before the item leaves the
 	// mockup stage, in any autonomy mode. On by default; set false to let the PO approve mockups.
 	MockupReview bool `json:"mockupReview"`
+	// MaxCreditsPerDay pauses the project with E6 once the runs that finished today (local time) spent this much.
+	// It resumes by itself the next day. 0 turns the cap off.
+	MaxCreditsPerDay float64 `json:"maxCreditsPerDay"`
+	// MaxRunsPerStage escalates an item with E5 after this many runs at one stage, whatever they changed.
+	// It stops loops that change the file each time and so never trip the no-progress check. 0 turns it off.
+	MaxRunsPerStage int `json:"maxRunsPerStage"`
+	// AutoCommit commits the working tree after every run that changed files (checkpoint.go). On by default.
+	AutoCommit bool `json:"autoCommit"`
 
 	// Hive-level only (ignored in a project's own swarm.config.json).
 	// ProjectsDir is where every project lives, one folder each. "~" is the home
@@ -31,7 +42,8 @@ type Config struct {
 }
 
 func defaultConfig() Config {
-	return Config{Autonomy: "full", MaxAttempts: 3, Parallel: 1, PollSeconds: 5, RunTimeoutMinutes: 45, MockupReview: true, ProjectsDir: "~/sabit-hive-project"}
+	return Config{Autonomy: "full", MaxAttempts: 3, Parallel: 1, PollSeconds: 5, RunTimeoutMinutes: 45, IdleMinutes: 8, MockupReview: true, ProjectsDir: "~/sabit-hive-project",
+		MaxCreditsPerDay: 1000, MaxRunsPerStage: 15, AutoCommit: true}
 }
 
 func loadConfig(root string) (Config, error) {
@@ -60,6 +72,9 @@ func loadConfig(root string) (Config, error) {
 	}
 	if c.RunTimeoutMinutes < 1 {
 		c.RunTimeoutMinutes = 45
+	}
+	if c.IdleMinutes == 0 {
+		c.IdleMinutes = 8
 	}
 	if c.ProjectsDir == "" {
 		c.ProjectsDir = "~/sabit-hive-project"

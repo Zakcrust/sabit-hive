@@ -195,7 +195,8 @@ function renderState() {
   else if (state.paused) setPill("Paused", "paused");
   else setPill(running ? `Running ${running}` : "Idle", running ? "running" : "");
   $("autonomy").textContent = `autonomy ${state.autonomy}`;
-  $("credits").textContent = `credits ${state.credits.toFixed(1)}` + (state.maxCredits ? ` of ${state.maxCredits}` : "");
+  $("credits").textContent = `today ${(state.dayCredits || 0).toFixed(1)}` + (state.maxCreditsPerDay ? ` of ${state.maxCreditsPerDay}` : "") + " credits"
+    + (state.maxCredits ? `, session ${state.credits.toFixed(1)} of ${state.maxCredits}` : "");
   $("toggle-run").hidden = state.monitorOnly || settingUp;
   $("toggle-run").textContent = state.paused ? "Resume" : "Pause";
   $("new-goal").hidden = state.monitorOnly;
@@ -734,7 +735,8 @@ async function loadPresetChoices() {
       return o;
     }));
     $("project-preset-row").hidden = j.presets.length < 2;
-  } catch { $("project-preset-row").hidden = true; }
+    if (!j.presets.length) $("project-err").textContent = "No preset could be loaded. Check the hive log.";
+  } catch { $("project-preset-row").hidden = true; $("project-err").textContent = "Could not load the presets."; }
 }
 $("new-project").addEventListener("click", openProjectDialog);
 $("no-project-new").addEventListener("click", openProjectDialog);

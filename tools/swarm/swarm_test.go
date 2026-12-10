@@ -523,6 +523,10 @@ func TestGoalsAreSeparatedByProject(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+	// the test ticks alpha by hand, so its own loop must not tick at the same time
+	if err := m.stop(a); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := a.S.AddGoal("Build the alpha thing"); err != nil {
 		t.Fatal(err)
 	}
@@ -1803,5 +1807,356 @@ func TestExecutorAgentHasFullAccess(t *testing.T) {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("prompt lost the rule %q", want)
 		}
+	}
+}
+
+func TestModelPolicyPicksAndStepsUp(t *testing.T) {
+	m := &ModelPolicy{
+		Tiers:   []ModelTier{{Name: "cheap", Model: "claude-haiku-5.5"}, {Name: "mid", Model: "claude-sonnet-5.5", Effort: "medium"}, {Name: "standard", Model: "auto"}},
+		Use:     map[string]string{"route": "cheap", "goal": "cheap", "swarm-qa": "mid", "swarm-po:approve": "mid"},
+		Default: "standard",
+	}
+	if err := m.validate(); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		agent, mode string
+		failures    int
+		want        string
+	}{
+		{"swarm-po", "route", 0, "claude-haiku-5.5"},
+		{"swarm-po", "route", 1, "claude-sonnet-5.5"},
+		{"swarm-po", "route", 2, "auto"},
+		{"swarm-po", "route", 9, "auto"},
+		{"swarm-po", "approve", 0, "claude-sonnet-5.5"},
+		{"swarm-qa", "work", 0, "claude-sonnet-5.5"},
+		{"swarm-frontend", "work", 0, "auto"},
+		{"swarm-frontend", "work", 3, "auto"},
+	}
+	for _, c := range cases {
+		if got := m.pick(c.agent, c.mode, c.failures); got.Model != c.want {
+			t.Errorf("%s %s after %d failures: %s, want %s", c.agent, c.mode, c.failures, got.Model, c.want)
+		}
+	}
+	if got := m.pick("swarm-qa", "work", 0); got.Effort != "medium" {
+		t.Errorf("effort %q", got.Effort)
+	}
+	if got := (*ModelPolicy)(nil).pick("swarm-po", "route", 0); got.Model != "" {
+		t.Errorf("no policy must leave the model to the CLI: %+v", got)
+	}
+	for name, bad := range map[string]*ModelPolicy{
+		"no tiers":        {Default: "x"},
+		"missing default": {Tiers: []ModelTier{{Name: "a", Model: "m"}}, Default: "b"},
+		"unknown use":     {Tiers: []ModelTier{{Name: "a", Model: "m"}}, Default: "a", Use: map[string]string{"route": "z"}},
+		"tier no model":   {Tiers: []ModelTier{{Name: "a"}}, Default: "a"},
+		"duplicate tier":  {Tiers: []ModelTier{{Name: "a", Model: "m"}, {Name: "a", Model: "n"}}, Default: "a"},
+	} {
+		if bad.validate() == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestPresetsRouteCheapModesToHaiku(t *testing.T) {
+	hive, _ := filepath.Abs(hiveRepo)
+	for _, name := range []string{"software-engineering", "content-studio"} {
+		p, err := loadPreset(hive, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, mode := range []string{"route", "repair", "goal"} {
+			if got := p.Models.pick(p.Router, mode, 0).Model; got != "claude-haiku-5.5" {
+				t.Errorf("%s %s: %s", name, mode, got)
+			}
+			if got := p.Models.pick(p.Router, mode, 1).Model; got != "auto" {
+				t.Errorf("%s %s does not step up: %s", name, mode, got)
+			}
+		}
+		for _, mode := range []string{"approve", "work", "execute"} {
+			if got := p.Models.pick(p.Router, mode, 0).Model; got != "auto" {
+				t.Errorf("%s %s: %s", name, mode, got)
+			}
+		}
+	}
+}
+
+func TestKiroArgsCarryTheModel(t *testing.T) {
+	got := strings.Join(kiroArgs(RunSpec{Agent: "swarm-po", Task: "do it", Model: "claude-haiku-5.5", Effort: "low"}), " ")
+	if got != "chat --agent swarm-po --output-format stream-json --trust-workspace --model claude-haiku-5.5 --effort low do it" {
+		t.Fatal(got)
+	}
+	if got := strings.Join(kiroArgs(RunSpec{Agent: "swarm-po", Task: "x"}), " "); strings.Contains(got, "--model") || strings.Contains(got, "--effort") {
+		t.Fatal(got)
+	}
+}
+
+func runStarts(s *Sched) []Event {
+	var out []Event
+	for _, e := range s.Hub.Since(0, 0) {
+		if e.Kind == "run_start" {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func TestGoalPlanningUsesTheCheapModelThenStepsUp(t *testing.T) {
+	root := repo(t)
+	s := startSched(t, root, defaultConfig(), "nogoal")
+	s.AddGoal("x")
+	drive(t, s, 3)
+	st := runStarts(s)
+	if len(st) < 2 || st[0].Model != "claude-haiku-5.5" || st[1].Model != "auto" {
+		t.Fatalf("models %+v", st)
+	}
+}
+
+func TestStageRunCapEscalates(t *testing.T) {
+	root := repo(t)
+	cfg := defaultConfig()
+	cfg.MaxAttempts, cfg.MaxRunsPerStage = 50, 2
+	s := startSched(t, root, cfg, "happy")
+	s.AddGoal("Build a thing")
+	drive(t, s, 1) // plans BL-001 at spec for swarm-ba
+	t.Setenv("FAKE_SCENARIO", "stuck")
+	drive(t, s, 4)
+	it := status(t, root)
+	if it.Status != "escalated" || !strings.Contains(it.Escalation, "2 runs at stage spec") {
+		t.Fatalf("%+v", it)
+	}
+	work := 0
+	for _, e := range runStarts(s) {
+		if e.Item == "BL-001" {
+			work++
+		}
+	}
+	if work != 2 {
+		t.Fatalf("ran %d times, the cap is 2", work)
+	}
+	if err := s.Answer("BL-001", "carry on"); err != nil {
+		t.Fatal(err)
+	}
+	if n := s.stageRuns["BL-001|spec"]; n != 0 {
+		t.Fatalf("the reply must reset the run budget, got %d", n)
+	}
+}
+
+func TestDailyCreditCapPausesAndResumesNextDay(t *testing.T) {
+	root := repo(t)
+	cfg := defaultConfig()
+	cfg.MaxCreditsPerDay = 0.4 // the fake runner reports 0.5 credits per run
+	s := startSched(t, root, cfg, "happy")
+	day := time.Date(2026, 12, 9, 10, 0, 0, 0, time.Local)
+	s.now = func() time.Time { return day }
+	s.day = s.today()
+	s.AddGoal("Build a thing")
+	drive(t, s, 3)
+	if n := len(runStarts(s)); n != 1 {
+		t.Fatalf("runs after the cap: %d", n)
+	}
+	s.mu.Lock()
+	paused, reason := s.paused, s.pauseReason
+	s.mu.Unlock()
+	if !paused || !strings.HasPrefix(reason, "E6: daily credit budget") {
+		t.Fatalf("paused=%v %q", paused, reason)
+	}
+	day = day.Add(24 * time.Hour)
+	drive(t, s, 1)
+	if n := len(runStarts(s)); n != 2 {
+		t.Fatalf("a new day must resume the project, runs %d", n)
+	}
+	s.mu.Lock()
+	paused = s.paused
+	s.mu.Unlock()
+	if !paused {
+		t.Fatal("the second day's run must hit the cap again")
+	}
+	// the user resumes anyway: the cap holds off for the rest of that day
+	s.Resume()
+	drive(t, s, 2)
+	s.mu.Lock()
+	paused = s.paused
+	s.mu.Unlock()
+	if paused || len(runStarts(s)) < 4 {
+		t.Fatalf("a manual resume must hold for the day: paused=%v runs=%d", paused, len(runStarts(s)))
+	}
+}
+
+func TestTodaysCreditsAndRunIdsSurviveARestart(t *testing.T) {
+	root := repo(t)
+	s := startSched(t, root, defaultConfig(), "happy")
+	s.AddGoal("Build a thing")
+	drive(t, s, 3)
+	s.mu.Lock()
+	spent, last := s.dayCredits, s.runSeq
+	s.mu.Unlock()
+	s.Hub.Close()
+	hub, err := newHub(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s2 := newSched(root, defaultConfig(), hub, s.Runner)
+	if s2.dayCredits != spent || spent == 0 {
+		t.Fatalf("today's credits %v after restart, %v before", s2.dayCredits, spent)
+	}
+	if s2.runSeq != last {
+		t.Fatalf("run ids restart at %d, want %d", s2.runSeq, last)
+	}
+}
+
+func TestPonytailOnlyForCodeWriters(t *testing.T) {
+	writers := []string{
+		"../../.kiro/agents/prompts/swarm-backend.md", "../../.kiro/agents/prompts/swarm-frontend.md",
+		"../../presets/content-studio/agents/prompts/swarm-producer.md",
+	}
+	for _, p := range writers {
+		s := mustRead(t, p)
+		for _, want := range []string{"## Write the least code that works (Ponytail)", "every acceptance criterion still gets its test", "Never cut: validation at trust boundaries"} {
+			if !strings.Contains(s, want) {
+				t.Errorf("%s lacks %q", p, want)
+			}
+		}
+	}
+	for _, r := range []string{"po", "qa", "ux", "ba", "architect", "tech-writer", "master"} {
+		if strings.Contains(mustRead(t, "../../.kiro/agents/prompts/swarm-"+r+".md"), "Ponytail") {
+			t.Errorf("swarm-%s must not get the Ponytail rules", r)
+		}
+	}
+	for _, f := range []string{"../../.agents/skills/ponytail/LICENSE", "../../presets/content-studio/template/.agents/skills/ponytail/LICENSE"} {
+		if !strings.Contains(mustRead(t, f), "MIT License") {
+			t.Errorf("%s: licence missing", f)
+		}
+	}
+}
+
+func gitRepo(t *testing.T) string {
+	t.Helper()
+	root := repo(t)
+	for _, args := range [][]string{{"init", "-q"}, {"symbolic-ref", "HEAD", "refs/heads/main"}} {
+		if out, err := runGit(context.Background(), root, args...); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	ignore := "docs/design/screenshots/\ndocs/backlog/reports/**/*.png\n.swarm/\n"
+	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte(ignore), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runGit(context.Background(), root, "add", "-A"); err != nil {
+		t.Fatal(out)
+	}
+	if out, err := runGit(context.Background(), root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "base"); err != nil {
+		t.Fatal(out)
+	}
+	return root
+}
+
+func gitOut(t *testing.T, root string, args ...string) string {
+	t.Helper()
+	out, err := runGit(context.Background(), root, args...)
+	if err != nil {
+		t.Fatalf("git %v: %v %s", args, err, out)
+	}
+	return out
+}
+
+func TestCheckpointCommitsEachRunAndIndexesMedia(t *testing.T) {
+	root := gitRepo(t)
+	s := startSched(t, root, defaultConfig(), "happy")
+	for _, f := range []string{"docs/design/screenshots/BL-001/home-360-app.png", "docs/backlog/reports/BL-001-shots/home-1280.png"} {
+		os.MkdirAll(filepath.Join(root, filepath.Dir(f)), 0o755)
+		os.WriteFile(filepath.Join(root, f), []byte("png"), 0o644)
+	}
+	s.AddGoal("Build a thing")
+	drive(t, s, 3)
+	log := gitOut(t, root, "log", "--format=%s|%an")
+	if !strings.Contains(log, "goal goal: po goal (r0001)|Sabit Hive") || !strings.Contains(log, "BL-001 spec: ba work (r0002)|Sabit Hive") {
+		t.Fatalf("checkpoint subjects:\n%s", log)
+	}
+	if st := gitOut(t, root, "status", "--porcelain"); st != "" {
+		t.Fatalf("tree not clean after a run:\n%s", st)
+	}
+	tracked := gitOut(t, root, "ls-files")
+	if strings.Contains(tracked, ".png") {
+		t.Fatalf("media went into git:\n%s", tracked)
+	}
+	idx := mustRead(t, filepath.Join(root, mediaIndexPath))
+	for _, want := range []string{"2 files in 2 folders.", "## docs/design/screenshots/BL-001 (1)", "docs/design/screenshots/BL-001/home-360-app.png", "docs/backlog/reports/BL-001-shots/home-1280.png"} {
+		if !strings.Contains(idx, want) {
+			t.Errorf("index lacks %q:\n%s", want, idx)
+		}
+	}
+	if !strings.Contains(tracked, mediaIndexPath) {
+		t.Fatal("the media index is not tracked")
+	}
+	// a run that changes nothing makes no commit
+	before := gitOut(t, root, "rev-parse", "HEAD")
+	s.checkpoint(RunSpec{Agent: "swarm-qa", Item: "BL-001", Mode: "work"}, "r0099", "verify", "")
+	if gitOut(t, root, "rev-parse", "HEAD") != before {
+		t.Fatal("an empty checkpoint made a commit")
+	}
+	// the index follows new media
+	os.WriteFile(filepath.Join(root, "docs/design/screenshots/BL-001/home-768-app.png"), []byte("png"), 0o644)
+	s.checkpoint(RunSpec{Agent: "swarm-frontend", Item: "BL-001", Mode: "work"}, "r0100", "build", "Built the home screen.\nmore")
+	if !strings.Contains(mustRead(t, filepath.Join(root, mediaIndexPath)), "home-768-app.png") {
+		t.Fatal("index not refreshed")
+	}
+	if msg := gitOut(t, root, "log", "-1", "--format=%s%n%b"); !strings.Contains(msg, "BL-001 build: frontend work (r0100)") || !strings.Contains(msg, "Built the home screen.") || strings.Contains(msg, "more") {
+		t.Fatalf("message %q", msg)
+	}
+}
+
+func TestCheckpointCanBeOffAndSkipsAMerge(t *testing.T) {
+	root := gitRepo(t)
+	cfg := defaultConfig()
+	cfg.AutoCommit = false
+	s := startSched(t, root, cfg, "happy")
+	os.WriteFile(filepath.Join(root, "x.md"), []byte("x"), 0o644)
+	head := gitOut(t, root, "rev-parse", "HEAD")
+	s.checkpoint(RunSpec{Agent: "swarm-po", Mode: "route"}, "r1", "", "")
+	if gitOut(t, root, "rev-parse", "HEAD") != head {
+		t.Fatal("autoCommit false still committed")
+	}
+	s.Cfg.AutoCommit = true
+	os.WriteFile(filepath.Join(root, ".git", "MERGE_HEAD"), []byte(head), 0o644)
+	s.checkpoint(RunSpec{Agent: "swarm-po", Mode: "route"}, "r2", "", "")
+	if gitOut(t, root, "rev-parse", "HEAD") != head {
+		t.Fatal("committed in the middle of a merge")
+	}
+	found := false
+	for _, e := range s.Hub.Since(0, 0) {
+		found = found || strings.Contains(e.Text, "checkpoint skipped")
+	}
+	if !found {
+		t.Fatal("the skip is not reported")
+	}
+}
+
+func TestEveryPromptPointsToTheMediaIndex(t *testing.T) {
+	for _, glob := range []string{"../../.kiro/agents/prompts/swarm-*.md", "../../presets/content-studio/agents/prompts/swarm-*.md"} {
+		m, _ := filepath.Glob(glob)
+		if len(m) == 0 {
+			t.Fatal(glob)
+		}
+		for _, p := range m {
+			if !strings.Contains(mustRead(t, p), "docs/media-index.md") {
+				t.Errorf("%s does not say where media is", p)
+			}
+		}
+	}
+}
+
+func TestPresetWithAFieldThisBuildDoesNotKnowStillLoads(t *testing.T) {
+	hive := t.TempDir()
+	b := mustRead(t, "../../presets/software-engineering/preset.json")
+	b = strings.Replace(b, "{", `{"addedInANewerRelease": {"x": 1},`, 1)
+	os.MkdirAll(filepath.Join(hive, "presets", "software-engineering"), 0o755)
+	os.WriteFile(filepath.Join(hive, "presets", "software-engineering", "preset.json"), []byte(b), 0o644)
+	p, err := loadPreset(hive, "software-engineering")
+	if err != nil || p.Router != "swarm-po" {
+		t.Fatalf("%v %+v", err, p)
+	}
+	os.WriteFile(filepath.Join(hive, "presets", "software-engineering", "preset.json"), []byte(`{"name": `), 0o644)
+	if _, err := loadPreset(hive, "software-engineering"); err == nil {
+		t.Fatal("broken JSON accepted")
 	}
 }

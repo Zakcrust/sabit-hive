@@ -80,5 +80,27 @@
         "route": "This is a REVISE item: a small change to an existing video that does not run the full cycle. If an open question starts with `needs full video:`, promote the item: set kind video, stage research, owner swarm-researcher, status ready, and add a handoff row to swarm-researcher with the reason and the Goal, so the full cycle runs. Otherwise answer it and keep kind revise.\n"
       }
     }
-  ]
+  ],
+  "media": [
+    "video/out",
+    "docs/backlog/reports"
+  ],
+  "models": {
+    "tiers": [
+      {
+        "name": "cheap",
+        "model": "claude-haiku-5.5"
+      },
+      {
+        "name": "standard",
+        "model": "auto"
+      }
+    ],
+    "use": {
+      "route": "cheap",
+      "repair": "cheap",
+      "goal": "cheap"
+    },
+    "default": "standard"
+  }
 }

@@ -23,6 +23,8 @@ New kinds of work are a new folder in `presets/`.
 | `blockersFrom` | `blocked_by` is enforced from this stage of the default pipeline on. Optional. |
 | `defaultPipeline` | Pipeline a goal or item uses when it names none. |
 | `pipelines` | The ways through the work. See below. |
+| `media` | Optional. Folders whose screenshots and media stay out of git and are listed in `docs/media-index.md` at each checkpoint commit. The template's `.gitignore` must ignore them. |
+| `models` | Optional. `tiers` (cheapest first: `name`, `model` for `kiro-cli --model`, optional `effort`), `use` (map of `role:mode`, `role` or `mode` to a tier name, most specific wins) and `default`. A run that fails or changes nothing is retried one tier up. Without `models` every run uses the CLI's default. |
 
 A pipeline has `name`, `title`, `hint`, `stages` (ends with `done`) and `plan`:
 - `router`: the router agent plans a goal into items. `planTask` is its instruction; `{{goal}}` and `{{autonomy}}` are filled in.

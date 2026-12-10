@@ -62,7 +62,20 @@ Patch rules:
 5. After each run it compares the item with its state before. New handoff rows, questions and answers become interaction events. Three runs in a row with no change or a failure escalate as E5.
 6. A new `spec` goal (from the monitor) is planned by `swarm-po` into backlog items. A `patch` goal becomes one item directly, without a run.
 
-Settings are in `swarm.config.json`: `autonomy` (`full` or `gated`), `maxAttempts`, `parallel`, `maxCredits` (0 = no cap; the swarm pauses with E6 when reached), `pollSeconds`, `runTimeoutMinutes`.
+Settings are in `swarm.config.json`: `autonomy` (`full` or `gated`), `maxAttempts`, `parallel`, `maxCredits` (0 = no cap; the swarm pauses with E6 when reached), `maxCreditsPerDay`, `maxRunsPerStage`, `pollSeconds`, `runTimeoutMinutes`.
+
+## Checkpoint commits and media
+
+- After every run that changed files, the scheduler commits the project's working tree itself (`autoCommit`, default on), so the agents' work is in git without anyone asking for it. The subject names the item, stage, agent, mode and run (`BL-025 build: frontend work (r0142)`); the body is the first line of the agent's final message. Author `Sabit Hive`. It uses `--no-verify`: checking is QA's job, a checkpoint must not be blocked by a lint hook. It never pushes. It skips while a merge, rebase or cherry-pick is in progress and reports a failure in the feed instead of failing the run. With `parallel` above 1 a checkpoint can hold another run's half-done edits; the next checkpoint completes them.
+- Screenshots and other media stay out of git. The folders are the preset's `media` list (software-engineering: `docs/design/screenshots`, `docs/user/assets`, media under `docs/backlog/reports`; content-studio: `video/out` and report media), ignored by the template's `.gitignore`.
+- `docs/media-index.md` is tracked and rewritten at every checkpoint: every media file, one path per line, grouped by folder. Agents find evidence with `grep BL-024 docs/media-index.md` or `ls`, which works even with search tools that skip git-ignored files. Every agent prompt says so.
+
+## Budgets and models
+
+- **Daily cap** (`maxCreditsPerDay`, default 1000, per project, 0 = off): once the runs that finished today (local date) spent that much, the project pauses with E6, which sends the email. It resumes by itself the next day. Pressing Resume lets it run for the rest of today. Today's total is rebuilt from `.swarm/events.jsonl` on restart. The header shows `today 123.4 of 1000 credits`.
+- **Runs per stage** (`maxRunsPerStage`, default 15, 0 = off): an item escalates as E5 after that many runs at one stage, even if every run changed the file (the no-progress check only catches runs that change nothing). The user's reply resets the count.
+- **Models** (Kiro runner only): the preset's `models` table picks `--model` per run. Both presets send routing (`route`), front-matter repair (`repair`) and goal planning (`goal`) to `claude-haiku-5.5` and everything else to `auto`, Kiro's default. When a cheap run fails or changes nothing, the next attempt on the same work uses the next tier up, so a weak model costs a retry, not a worse result. The Tasks list has a Model column. See `presets.md`.
+- **Ponytail** (github.com/DietrichGebert/ponytail, MIT): `swarm-backend`, `swarm-frontend` and the content preset's `swarm-producer` carry its rules for writing the least code that works, as a section of their prompts. `AGENTS.md` wins where they differ (every acceptance criterion still gets its test). The vendored copy and licence are in `.agents/skills/ponytail/`.
 
 ## Monitor
 
@@ -118,7 +131,7 @@ Settings are environment variables, names in `.env.example`: `SWARM_SMTP_HOST`, 
 ## Verification
 
 - `swarm-qa` runs `make verify STRICT=1` itself. A developer's pasted output is not accepted.
-- `make trace-check` fails when a requirement is not linked to its mockups, `operationId`s and tests.
+- `make trace-check` fails when a requirement is not linked to its mockups, `operationId`s and tests. Each link is checked once the work that makes it is done: mockups from stage `api`, operations from `build`, tests from `verify`, taken from the furthest backlog item whose `req:` names the requirement. So an approved requirement for an item still in spec or build does not fail QA's gate on another item, and nobody needs to set it back to `draft`. An `implemented` requirement, or one no item names, gets every check. A `NOTE` line lists the requirements with checks still waiting.
 - `make backlog` lists items. `make hive-test` tests the scheduler against fake `agy` and `kiro-cli` runners and uses no credits.
 
 ## Limits

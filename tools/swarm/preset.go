@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -58,6 +59,81 @@ type ReviewGate struct {
 	Check string `json:"check,omitempty"`
 }
 
+// ModelTier is one model a run can use. Tiers are listed cheapest first; a run that fails or makes no progress is
+// retried one tier up, so a cheap model costs at most a retry, never a worse result.
+type ModelTier struct {
+	Name   string `json:"name"`
+	Model  string `json:"model"`            // kiro-cli --model; "auto" is Kiro's own routing
+	Effort string `json:"effort,omitempty"` // kiro-cli --effort; empty leaves the model's default
+}
+
+// ModelPolicy picks a tier per run. Use maps "role:mode", "role" or "mode" to a tier name (most specific wins);
+// anything else gets Default.
+type ModelPolicy struct {
+	Tiers   []ModelTier       `json:"tiers"`
+	Use     map[string]string `json:"use,omitempty"`
+	Default string            `json:"default"`
+}
+
+func (m *ModelPolicy) tierIndex(name string) int {
+	for i, t := range m.Tiers {
+		if t.Name == name {
+			return i
+		}
+	}
+	return -1
+}
+
+// pick returns the tier for a run of agent in mode after `failures` failed or unchanged runs on the same work.
+func (m *ModelPolicy) pick(agent, mode string, failures int) ModelTier {
+	if m == nil || len(m.Tiers) == 0 {
+		return ModelTier{}
+	}
+	name := m.Default
+	for _, k := range []string{agent + ":" + mode, agent, mode} {
+		if v, ok := m.Use[k]; ok {
+			name = v
+			break
+		}
+	}
+	i := m.tierIndex(name)
+	if i < 0 {
+		i = len(m.Tiers) - 1
+	}
+	if failures > 0 {
+		i += failures
+	}
+	if i >= len(m.Tiers) {
+		i = len(m.Tiers) - 1
+	}
+	return m.Tiers[i]
+}
+
+func (m *ModelPolicy) validate() error {
+	if len(m.Tiers) == 0 {
+		return fmt.Errorf("models: at least one tier is required")
+	}
+	seen := map[string]bool{}
+	for _, t := range m.Tiers {
+		if t.Name == "" || t.Model == "" {
+			return fmt.Errorf("models: every tier needs a name and a model")
+		}
+		if seen[t.Name] {
+			return fmt.Errorf("models: tier %q is declared twice", t.Name)
+		}
+		seen[t.Name] = true
+	}
+	if !seen[m.Default] {
+		return fmt.Errorf("models: default tier %q is not declared", m.Default)
+	}
+	for k, v := range m.Use {
+		if !seen[v] {
+			return fmt.Errorf("models: use[%q] names tier %q, which is not declared", k, v)
+		}
+	}
+	return nil
+}
+
 type Preset struct {
 	Name            string      `json:"name"`
 	Title           string      `json:"title"`
@@ -72,6 +148,11 @@ type Preset struct {
 	BlockersFrom    string      `json:"blockersFrom,omitempty"` // blocked_by is enforced from this stage on
 	DefaultPipeline string      `json:"defaultPipeline"`
 	Pipelines       []*Pipeline `json:"pipelines"`
+	// Media lists the folders whose screenshots and other media are kept out of git and listed in
+	// docs/media-index.md at every checkpoint commit. The template's .gitignore must ignore them.
+	Media []string `json:"media,omitempty"`
+	// Models chooses the model per run (Kiro runner only). Absent means every run uses the CLI's default.
+	Models *ModelPolicy `json:"models,omitempty"`
 }
 
 func (p *Preset) pipeline(name string) *Pipeline {
@@ -200,6 +281,11 @@ func (p *Preset) validate() error {
 			return fmt.Errorf("reviewGate check %q is unknown", g.Check)
 		}
 	}
+	if p.Models != nil {
+		if err := p.Models.validate(); err != nil {
+			return err
+		}
+	}
 	if p.BlockersFrom != "" && p.stageIndex(p.BlockersFrom) < 0 {
 		return fmt.Errorf("blockersFrom %q is not a stage of the default pipeline", p.BlockersFrom)
 	}
@@ -221,10 +307,15 @@ func loadPreset(hive, name string) (*Preset, error) {
 		return nil, err
 	}
 	var p Preset
-	dec := json.NewDecoder(bytes.NewReader(b))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&p); err != nil {
+	if err := json.Unmarshal(b, &p); err != nil {
 		return nil, fmt.Errorf("presets/%s/preset.json: %w", name, err)
+	}
+	// A field this build does not know is a warning, not an error: preset files are read live, so a newer
+	// preset must not break a hive that is still running the older binary. A typo still shows in the log.
+	strict := json.NewDecoder(bytes.NewReader(b))
+	strict.DisallowUnknownFields()
+	if err := strict.Decode(&Preset{}); err != nil {
+		warnOnce("preset:"+name+":"+err.Error(), fmt.Sprintf("presets/%s/preset.json: %v (ignored)", name, err))
 	}
 	if p.Name != name {
 		return nil, fmt.Errorf("presets/%s/preset.json: name is %q, the folder is %q", name, p.Name, name)
@@ -253,6 +344,14 @@ func listPresets(hive string) ([]*Preset, map[string]error) {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, bad
+}
+
+var warned sync.Map
+
+func warnOnce(key, msg string) {
+	if _, seen := warned.LoadOrStore(key, true); !seen {
+		log.Print(msg)
+	}
 }
 
 // hiveDir is where defaultPreset reads the built-in preset. main sets it to the repository root.

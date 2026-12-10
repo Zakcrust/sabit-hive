@@ -138,6 +138,7 @@ Reply in the banner. Your reply is written to the item's handoff log and `swarm-
 | `maxCredits` | `0` | Credit cap for the session. `0` means no cap. At the cap the swarm pauses (E6) |
 | `pollSeconds` | `5` | How often the scheduler looks for work |
 | `runTimeoutMinutes` | `45` | A single run is stopped after this long |
+| `idleMinutes` | `8` | A run is ended when its agent has been silent this long with no tool running (a leftover background job can keep a finished run open). Negative turns it off |
 | `projectsDir` | `~/sabit-hive-project` | Hive only. Where projects are created |
 | `maxCreditsTotal` | `0` | Hive only. Credit cap across all projects. `0` means no cap |
 

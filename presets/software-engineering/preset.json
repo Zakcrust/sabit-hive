@@ -119,5 +119,28 @@
         "route": "This is a PATCH item: a small fix or tweak that does not run the full cycle. If an open question starts with `needs spec mode:`, promote the item: set kind spec, stage spec, owner swarm-ba, status ready, and add a handoff row to swarm-ba with the reason and the Goal, so the full cycle runs. Otherwise answer it and keep kind patch.\n"
       }
     }
-  ]
+  ],
+  "media": [
+    "docs/design/screenshots",
+    "docs/backlog/reports",
+    "docs/user/assets"
+  ],
+  "models": {
+    "tiers": [
+      {
+        "name": "cheap",
+        "model": "claude-haiku-5.5"
+      },
+      {
+        "name": "standard",
+        "model": "auto"
+      }
+    ],
+    "use": {
+      "route": "cheap",
+      "repair": "cheap",
+      "goal": "cheap"
+    },
+    "default": "standard"
+  }
 }

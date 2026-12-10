@@ -37,7 +37,7 @@ function buildTasks() {
   const out = [], open = {};
   for (const e of events) {
     if (e.kind === "run_start") {
-      const t = { run: e.run, agent: e.agent, item: e.item || "", mode: e.text || "", start: Date.parse(e.ts), ts: e.ts, task: e.detail || "", tools: 0, status: "running", credits: 0, result: "", end: 0 };
+      const t = { run: e.run, agent: e.agent, item: e.item || "", mode: e.text || "", model: e.model || "default", start: Date.parse(e.ts), ts: e.ts, task: e.detail || "", tools: 0, status: "running", credits: 0, result: "", end: 0 };
       out.push(t);
       open[e.run] = t;
     } else if (e.kind === "run_end" && open[e.run]) {
@@ -79,6 +79,7 @@ function taskCols() {
     { key: "agent", label: "Agent", sortable: true, value: (r) => short(r.agent), cell: (r) => short(r.agent) },
     { key: "item", label: "Item", sortable: true, cls: "c-nowrap", cell: (r) => r.item || "goal" },
     { key: "mode", label: "Mode", sortable: true },
+    { key: "model", label: "Model", sortable: true, cls: "c-nowrap" },
     { key: "run", label: "Run", sortable: true, cell: (r) => runLink(r.run) },
     { key: "status", label: "Status", sortable: true, cell: (r) => statusBadge(r.status) },
     { key: "dur", label: "Time taken", sortable: true, value: (r) => (r.end ? r.end - r.start : Infinity), cell: (r) => (r.end ? lasted(r.end - r.start) : "") },
@@ -140,7 +141,7 @@ function renderActivity() {
   const tasks = fv.view === "tasks";
   const all = tasks ? buildTasks() : buildTools();
   const text = tasks
-    ? (r) => [r.agent, r.item, r.run, r.mode, r.status, r.task, r.result].join("\n")
+    ? (r) => [r.agent, r.item, r.run, r.mode, r.model, r.status, r.task, r.result].join("\n")
     : (r) => [r.agent, r.item, r.run, r.name, r.result, r.input, r.output].join("\n");
   const rows = all.filter((r) => rowPasses(r, text(r)));
   const noun = tasks ? "task" : "tool call";
