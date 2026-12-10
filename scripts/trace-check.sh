@@ -10,6 +10,11 @@
 #      (a requirement with no MK-### must say "waived" or "none" in that section)
 #   4. every operationId in "## API" exists in openapi.yaml with x-requirement = this REQ
 #   5. at least one test file references the REQ (REQ###, REQ-###; e.g. TestX_REQ001_...)
+#   Rules 3 to 5 wait for the work that produces them. The stage of a requirement is the furthest stage of the
+#   backlog items whose req: names it (docs/backlog/BL-*.md). Rule 3 applies from stage api (mockups are drawn),
+#   rule 4 from build (the contract is merged), rule 5 from verify (the build added tests). An implemented
+#   requirement, or one no item names, gets every rule. So an approved requirement for an item still in spec,
+#   mockup or build does not fail the gate for another item.
 # Global:
 #   6. every x-requirement in openapi.yaml points to an existing REQ file (REQ-000 excepted)
 #
@@ -43,6 +48,22 @@ ops=$(awk '
   /^[ ]*x-requirement:/ { req=$2 }
   END { if (id!="") print id, (req==""?"-":req) }' "$SPEC")
 
+# Stage order of the backlog (docs/backlog/_template.md).
+STAGES="spec mockup api build verify uat userdocs done"
+stage_rank() { local i=0 s; for s in $STAGES; do [ "$s" = "$1" ] && { echo $i; return; }; i=$((i+1)); done; echo -1; }
+RANK_API=$(stage_rank api); RANK_BUILD=$(stage_rank build); RANK_VERIFY=$(stage_rank verify); RANK_DONE=$(stage_rank done)
+
+# "REQ-### rank" per line: the furthest stage of the work items naming each requirement. Attachments
+# (ids ending in -report) are not work items. A done item counts as done whatever its stage line says.
+req_ranks=$(for b in docs/backlog/BL-*.md; do
+  [ -e "$b" ] || continue
+  bid=$(front "$b" id); case "$bid" in *-report) continue ;; esac
+  st=$(front "$b" stage); [ "$(front "$b" status)" = "done" ] && st=done
+  r=$(stage_rank "$st"); [ "$r" -ge 0 ] || continue
+  front "$b" req | grep -oE 'REQ-[0-9]+' | sed "s/\$/ $r/"
+done | awk '{ if (!($1 in m) || $2 > m[$1]) m[$1] = $2 } END { for (k in m) print k, m[k] }')
+deferred=""
+
 test_files() {
   find backend frontend/src frontend/tests -type f \
     \( -name '*_test.go' -o -name '*.spec.ts' -o -name '*.test.ts' -o -name '*.e2e.ts' \) \
@@ -56,6 +77,9 @@ for f in "$REQ_DIR"/REQ-[0-9]*.md; do
   case "$status" in approved|implemented) ;; *) continue ;; esac
   checked=$((checked+1))
   num=${id#REQ-}
+  rank=$(echo "$req_ranks" | awk -v r="$id" '$1==r {print $2}')
+  if [ "$status" = "implemented" ] || [ -z "$rank" ]; then rank=$RANK_DONE; fi
+  if [ "$rank" -lt "$RANK_VERIFY" ]; then deferred="$deferred $id"; fi
   base=$(basename "$f")
 
   [[ "$base" == "$id"-* || "$base" == "$id.md" ]] || err "$base: file name does not start with front matter id $id"
@@ -65,7 +89,9 @@ for f in "$REQ_DIR"/REQ-[0-9]*.md; do
   fi
 
   mocks=$(section "$f" "Mockups" | grep -oE 'MK-[0-9]+' | sort -u)
-  if [ -z "$mocks" ]; then
+  if [ "$rank" -lt "$RANK_API" ]; then
+    : # mockups are drawn at the mockup stage
+  elif [ -z "$mocks" ]; then
     section "$f" "Mockups" | grep -qiE 'waived|none' || err "$id: no MK-### in Mockups and no 'waived' or 'none' note"
   else
     for m in $mocks; do
@@ -74,7 +100,9 @@ for f in "$REQ_DIR"/REQ-[0-9]*.md; do
   fi
 
   api=$(section "$f" "API" | grep -oE '`[A-Za-z][A-Za-z0-9]*`' | tr -d '`' | sort -u)
-  if [ -z "$api" ]; then
+  if [ "$rank" -lt "$RANK_BUILD" ]; then
+    : # the contract is merged at the api stage
+  elif [ -z "$api" ]; then
     section "$f" "API" | grep -qiE '\bnone\b|waived' || err "$id: API section lists no operationId and has no 'none' note"
   else
     for op in $api; do
@@ -84,7 +112,7 @@ for f in "$REQ_DIR"/REQ-[0-9]*.md; do
     done
   fi
 
-  if ! { test_files | xargs grep -lE "REQ[-_]?${num}([^0-9]|\$)" 2>/dev/null | grep -q .; }; then
+  if [ "$rank" -ge "$RANK_VERIFY" ] && ! { test_files | xargs grep -lE "REQ[-_]?${num}([^0-9]|\$)" 2>/dev/null | grep -q .; }; then
     err "$id: no test references it (name tests like TestX_REQ${num}_...)"
   fi
 done
@@ -104,5 +132,6 @@ for f in "$REQ_DIR"/REQ-[0-9]*.md; do
     || echo "WARN  $id is implemented but no page in docs/user lists it (post-UAT docs pending)"
 done
 
+[ -n "$deferred" ] && echo "NOTE  not built yet, some links not checked:$deferred"
 if [ $fail -eq 0 ]; then echo "trace-check OK ($checked requirement(s) checked)"; fi
 exit $fail

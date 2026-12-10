@@ -7,3 +7,9 @@ video/node_modules/
 video/out/
 .swarm/
 .kiro/settings/
+
+# Renders, stills and report media: on disk, not in git. docs/media-index.md lists them.
+docs/backlog/reports/**/*.png
+docs/backlog/reports/**/*.jpg
+docs/backlog/reports/**/*.webp
+docs/backlog/reports/**/*.mp4

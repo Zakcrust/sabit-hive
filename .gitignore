@@ -28,3 +28,15 @@ dist/
 
 # per-project MCP config with absolute paths (make figcraft-setup)
 .kiro/settings/
+
+# Screenshots and media: kept on disk for QA, the monitor and the docs, not in git.
+# docs/media-index.md (tracked, written by Sabit Hive at each checkpoint commit) lists every file.
+docs/design/screenshots/
+docs/user/assets/
+docs/backlog/reports/**/*.png
+docs/backlog/reports/**/*.jpg
+docs/backlog/reports/**/*.jpeg
+docs/backlog/reports/**/*.webp
+docs/backlog/reports/**/*.gif
+docs/backlog/reports/**/*.mp4
+docs/backlog/reports/**/*.webm
