@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thesis in Word | Sabit Hive</title>
+<meta name="description" content="A user manual for the thesis preset. Upload your thesis and the faculty rules, let the team find and fix gaps, and download a Word file that opens without repair.">
+<meta property="og:title" content="Thesis in Word | Sabit Hive">
+<meta property="og:description" content="A user manual for the thesis preset. Upload your thesis and the faculty rules, let the team find and fix gaps, and download a Word file that opens without repair.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="doc">
+<a class="skip" href="#content">Skip to the content</a>
+<header class="top">
+  <button class="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">Menu</button>
+  <a class="brand" href="index.html">Sabit <span>Hive</span></a>
+  <span class="grow"></span>
+  <label class="sr" for="q">Search the docs</label>
+  <input id="q" type="search" placeholder="Search the docs" autocomplete="off">
+  <button class="theme" type="button" aria-label="Switch between light and dark">Theme</button>
+  <a class="gh" href="https://github.com/Zakcrust/sabit-hive">GitHub</a>
+</header>
+<div id="results" class="results" hidden></div>
+<div class="layout">
+<nav id="nav" aria-label="Documentation">
+<div class="group"><h2>Start here</h2><ul>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="concepts.html">How it works</a></li>
+</ul></div>
+<div class="group"><h2>Use it</h2><ul>
+<li><a href="monitor.html">The monitor</a></li>
+<li><a href="goals-and-escalations.html">Goals and escalations</a></li>
+<li><a href="notifications.html">Email and Telegram</a></li>
+</ul></div>
+<div class="group"><h2>Teams</h2><ul>
+<li><a href="software-team.html">The software team</a></li>
+<li><a href="presets.html">Presets</a></li>
+<li><a href="thesis.html" aria-current="page">Thesis in Word</a></li>
+<li><a href="migration.html">Legacy migration</a></li>
+<li><a href="fde.html">Forward-deployed engineering</a></li>
+</ul></div>
+<div class="group"><h2>Run it</h2><ul>
+<li><a href="browser.html">Headless browser</a></li>
+<li><a href="service.html">Run as a service</a></li>
+</ul></div>
+<div class="group"><h2>Reference</h2><ul>
+<li><a href="configuration.html">Configuration</a></li>
+<li><a href="commands.html">Commands and API</a></li>
+<li><a href="extending.html">Extending</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+</ul></div>
+</nav>
+<main id="content">
+<p class="eyebrow">Teams</p><h1>Thesis in Word</h1><p class="lede">A user manual for the thesis preset. Upload your thesis and the faculty rules, let the team find and fix gaps, and download a Word file that opens without repair.</p><p>The <code>thesis</code> preset writes, imports, edits and formats a thesis as a Microsoft Word document, and finds and fixes its gaps with sourced research. Everything goes through one tool, <code>thesis_docx.py</code>, that never writes over its input and deletes any output that fails its structural check.</p>
+<h2 id="the-team">The team<a class="anchor" href="#the-team" aria-label="Link to this section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>Agent</th><th>Does</th></tr></thead><tbody><tr><td><code>swarm-chair</code></td><td>The router and your stand-in. Plans goals, routes questions, approves</td></tr><tr><td><code>swarm-auditor</code></td><td>Finds gaps and ranks them</td></tr><tr><td><code>swarm-researcher</code></td><td>Finds and opens real sources. The only role with web search</td></tr><tr><td><code>swarm-author</code></td><td>Writes and edits the text</td></tr><tr><td><code>swarm-typesetter</code></td><td>Applies the formatting rules to the Word file</td></tr><tr><td><code>swarm-checker</code></td><td>Checks the result independently</td></tr></tbody></table></div>
+<h2 id="step-by-step">Step by step<a class="anchor" href="#step-by-step" aria-label="Link to this section">#</a></h2>
+<h3 id="1-create-the-project">1. Create the project<a class="anchor" href="#1-create-the-project" aria-label="Link to this section">#</a></h3>
+<p>Choose <strong>New project</strong>, pick <strong>Thesis</strong>, and name it. Setup creates a Python virtual environment and installs <code>python-docx</code>, <code>lxml</code> and <code>pypdf</code>, so it needs Python 3.8 or newer and network access.</p>
+<figure><a class="zoom" href="assets/img/thesis-board.png"><img src="assets/img/thesis-board.png" alt="A thesis project in the monitor: the Files and Output tabs sit beside the board" loading="lazy"></a><figcaption>A thesis project in the monitor: the Files and Output tabs sit beside the board</figcaption></figure>
+<h3 id="2-upload-your-thesis-and-the-rules">2. Upload your thesis and the rules<a class="anchor" href="#2-upload-your-thesis-and-the-rules" aria-label="Link to this section">#</a></h3>
+<p>Open the <strong>Files</strong> tab.</p>
+<ul><li><strong>Your thesis</strong> takes one Word file (<code>.docx</code>, up to 50 MB). An old <code>.doc</code> or a password-protected file must be saved as a plain <code>.docx</code> in Word first. The team never changes the uploaded file.</li><li><strong>Formatting rules</strong> take your university guideline: a PDF with selectable text, Markdown, a text file or a Word file, up to 25 MB each. You can also use <strong>Paste text instead</strong>. A scanned PDF cannot be read.</li></ul>
+<figure><a class="zoom" href="assets/img/thesis-files.png"><img src="assets/img/thesis-files.png" alt="The Files tab: a thesis upload slot and a formatting rules slot" loading="lazy"></a><figcaption>The Files tab: a thesis upload slot and a formatting rules slot</figcaption></figure>
+<p>Uploads are checked against their type, never overwrite an existing file, and show progress. When they are in, the tab suggests a goal.</p>
+<aside class="callout tip"><strong class="label">Tip</strong><p>Rules stated in your goal text are used too, so a short note such as "chapter titles in capitals, margins 4 3 3 3 cm" is enough when you have no guideline file.</p></aside>
+<h3 id="3-choose-a-pipeline">3. Choose a pipeline<a class="anchor" href="#3-choose-a-pipeline" aria-label="Link to this section">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>Pipeline</th><th>Use it to</th><th>Stages</th></tr></thead><tbody><tr><td><code>import</code> (default)</td><td>Bring an existing thesis in and format it</td><td>intake, format, review, done</td></tr><tr><td><code>gaps</code></td><td>Find what is missing and fix it with sources</td><td>intake, audit, research, draft, format, review, done</td></tr><tr><td><code>write</code></td><td>Write a thesis from an outline</td><td>intake, outline, draft, format, review, done</td></tr><tr><td><code>edit</code></td><td>Change the text of a section</td><td>draft, review, done</td></tr><tr><td><code>format</code></td><td>Re-apply formatting rules only</td><td>format, review, done</td></tr></tbody></table></div>
+<h3 id="4-the-gaps-pipeline">4. The gaps pipeline<a class="anchor" href="#4-the-gaps-pipeline" aria-label="Link to this section">#</a></h3>
+<p>The auditor writes a ranked gap register in <code>docs/gaps/</code> and sorts each gap as <code>research</code>, <code>rewrite</code>, <code>user-data</code> or <code>format</code>. The researcher records only sources it opened (<code>verified</code>) in <code>docs/research/</code>. The author fixes with those sources.</p>
+<aside class="callout warning"><strong class="label">Warning</strong><p>The author never fills a <code>user-data</code> gap, such as your own survey numbers. It leaves a visible <code>[TODO]</code> and the chair escalates E2. Supply the data in your reply.</p></aside>
+<h3 id="5-download-the-result">5. Download the result<a class="anchor" href="#5-download-the-result" aria-label="Link to this section">#</a></h3>
+<p>Open the <strong>Output</strong> tab. It lists the finished documents in <code>thesis/out/</code>, your uploaded thesis, and your formatting rules, each with a <strong>Download</strong> button. A <code>.docx</code> is previewed page by page.</p>
+<figure><a class="zoom" href="assets/img/thesis-output.png"><img src="assets/img/thesis-output.png" alt="The Output tab: the formatted thesis previewed beside the list of files" loading="lazy"></a><figcaption>The Output tab: the formatted thesis previewed beside the list of files</figcaption></figure>
+<p>The preview approximates Word and has a zoom control (<strong>Fit width</strong> by default).</p>
+<h2 id="finish-in-word">Finish in Word<a class="anchor" href="#finish-in-word" aria-label="Link to this section">#</a></h2>
+<p>The agents cannot open Word, so the tool proves structure, not appearance. Open the file in Word once, press <code>Ctrl+A</code>, then <code>F9</code> to fill in the table of contents and the page numbers, and check it before you submit.</p>
+<aside class="callout limit"><strong class="label">Limit</strong><p>The <code>.docx</code> preview approximates Word, and the thesis tools cannot open Word. Always do the Ctrl+A, F9 step before you submit.</p></aside>
+<h2 id="what-the-tool-checks">What the tool checks<a class="anchor" href="#what-the-tool-checks" aria-label="Link to this section">#</a></h2>
+<p><code>thesis_docx.py</code> has the commands <code>build</code>, <code>format</code>, <code>apply</code>, <code>check</code>, <code>compare</code>, <code>extract</code> and <code>outline</code>. Every output passes a structural check of the package, XML, relationships, ids, fields, tables and element order before it is kept.</p>
+<nav class="pager" aria-label="Pages"><a class="prev" href="presets.html"><span>Previous</span>Presets</a><a class="next" href="migration.html"><span>Next</span>Legacy migration</a></nav>
+</main>
+<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#the-team">The team</a></li><li class="l2"><a href="#step-by-step">Step by step</a></li><li class="l3"><a href="#1-create-the-project">1. Create the project</a></li><li class="l3"><a href="#2-upload-your-thesis-and-the-rules">2. Upload your thesis and the rules</a></li><li class="l3"><a href="#3-choose-a-pipeline">3. Choose a pipeline</a></li><li class="l3"><a href="#4-the-gaps-pipeline">4. The gaps pipeline</a></li><li class="l3"><a href="#5-download-the-result">5. Download the result</a></li><li class="l2"><a href="#finish-in-word">Finish in Word</a></li><li class="l2"><a href="#what-the-tool-checks">What the tool checks</a></li></ul></aside>
+</div>
+<footer>Sabit Hive is made for <a href="https://sabitcommunity.org">Sabit</a>. These pages are built from <code>site/src</code> in the <a href="https://github.com/Zakcrust/sabit-hive">repository</a>. Screenshots are taken from a demo hive with made-up projects, using the hive's own browser MCP server.</footer>
+<script src="assets/search-index.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

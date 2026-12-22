@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Legacy migration | Sabit Hive</title>
+<meta name="description" content="Move a legacy system to newer technology and keep it the same, measured by pixel, API and traceability checks.">
+<meta property="og:title" content="Legacy migration | Sabit Hive">
+<meta property="og:description" content="Move a legacy system to newer technology and keep it the same, measured by pixel, API and traceability checks.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="doc">
+<a class="skip" href="#content">Skip to the content</a>
+<header class="top">
+  <button class="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">Menu</button>
+  <a class="brand" href="index.html">Sabit <span>Hive</span></a>
+  <span class="grow"></span>
+  <label class="sr" for="q">Search the docs</label>
+  <input id="q" type="search" placeholder="Search the docs" autocomplete="off">
+  <button class="theme" type="button" aria-label="Switch between light and dark">Theme</button>
+  <a class="gh" href="https://github.com/Zakcrust/sabit-hive">GitHub</a>
+</header>
+<div id="results" class="results" hidden></div>
+<div class="layout">
+<nav id="nav" aria-label="Documentation">
+<div class="group"><h2>Start here</h2><ul>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="concepts.html">How it works</a></li>
+</ul></div>
+<div class="group"><h2>Use it</h2><ul>
+<li><a href="monitor.html">The monitor</a></li>
+<li><a href="goals-and-escalations.html">Goals and escalations</a></li>
+<li><a href="notifications.html">Email and Telegram</a></li>
+</ul></div>
+<div class="group"><h2>Teams</h2><ul>
+<li><a href="software-team.html">The software team</a></li>
+<li><a href="presets.html">Presets</a></li>
+<li><a href="thesis.html">Thesis in Word</a></li>
+<li><a href="migration.html" aria-current="page">Legacy migration</a></li>
+<li><a href="fde.html">Forward-deployed engineering</a></li>
+</ul></div>
+<div class="group"><h2>Run it</h2><ul>
+<li><a href="browser.html">Headless browser</a></li>
+<li><a href="service.html">Run as a service</a></li>
+</ul></div>
+<div class="group"><h2>Reference</h2><ul>
+<li><a href="configuration.html">Configuration</a></li>
+<li><a href="commands.html">Commands and API</a></li>
+<li><a href="extending.html">Extending</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+</ul></div>
+</nav>
+<main id="content">
+<p class="eyebrow">Teams</p><h1>Legacy migration</h1><p class="lede">Move a legacy system to newer technology and keep it the same, measured by pixel, API and traceability checks.</p><p>The <code>legacy-migration</code> preset moves a legacy system to newer technology and proves the new one behaves like the old. Requirements come with evidence, the legacy UI and API are recorded before any target code exists, and every legacy part is traced to a verified requirement.</p>
+<h2 id="the-team">The team<a class="anchor" href="#the-team" aria-label="Link to this section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>Agent</th><th>Does</th></tr></thead><tbody><tr><td><code>swarm-lead</code></td><td>The router and your stand-in. Plans goals and rules on every intended difference from the legacy system</td></tr><tr><td><code>swarm-archaeologist</code></td><td>Requirements with evidence from the legacy code</td></tr><tr><td><code>swarm-recorder</code></td><td>Records legacy UI and API truth</td></tr><tr><td><code>swarm-architect</code></td><td>The target design</td></tr><tr><td><code>swarm-builder</code></td><td>Builds the target</td></tr><tr><td><code>swarm-parity</code></td><td>The independent checker. Fixes nothing</td></tr></tbody></table></div>
+<p>The recorder, the builder and the parity checker can use the hive's <a href="browser.html">headless browser</a> to look at a screen. Exploring is not evidence: parity evidence is what the <code>tools/parity</code> scripts print and write.</p>
+<h2 id="how-to-run-it">How to run it<a class="anchor" href="#how-to-run-it" aria-label="Link to this section">#</a></h2>
+<ol><li>Create a project with the <strong>Legacy migration</strong> preset.</li><li>Copy the legacy project into <code>legacy/</code> in the project folder. The monitor has no uploader for it. Nothing writes <code>legacy/</code>.</li><li>Add a <code>survey</code> goal first. Name the target technology in it.</li><li>When the survey is approved, add a <code>migrate</code> goal.</li></ol>
+<div class="table-wrap"><table><thead><tr><th>Pipeline</th><th>Stages</th><th>Plan</th></tr></thead><tbody><tr><td><code>survey</code> (default)</td><td>discover, capture, design, verify, review, done</td><td><code>swarm-lead</code></td></tr><tr><td><code>migrate</code></td><td>design, build, verify, review, done</td><td><code>swarm-lead</code></td></tr><tr><td><code>fix</code></td><td>build, verify, done</td><td>direct: one item for <code>swarm-builder</code></td></tr></tbody></table></div>
+<h2 id="how-the-same-is-enforced">How "the same" is enforced<a class="anchor" href="#how-the-same-is-enforced" aria-label="Link to this section">#</a></h2>
+<p>The recorder stores screenshots at 360, 768 and 1280 px, visible text, style tokens and API answers before any target code exists.</p>
+<ul><li><code>compare.mjs</code> fails a screen on a pixel difference above its limit, a different page size, or any differing visible text line or HTTP status.</li><li><code>api.mjs</code> compares status, headers and body, live or against recorded golden answers once the legacy system is retired.</li><li><code>coverage.mjs</code> fails when an inventory item has no requirement or a requirement is not verified.</li></ul>
+<p>Every intended difference is ruled on by <code>swarm-lead</code> and recorded. Real cutover and any run against real data are E1 for you.</p>
+<aside class="callout limit"><strong class="label">Limit</strong><p>The pixel gate covers states the recorder captured. Hover, focus, animation and keyboard behaviour are written down and checked by hand. The tools do not compare databases: <code>make data-parity</code> is defined per project by the architect.</p></aside>
+<h2 id="setup">Setup<a class="anchor" href="#setup" aria-label="Link to this section">#</a></h2>
+<p>Setup runs <code>npm install</code> in <code>tools/parity</code> and <code>playwright install chromium</code> (about 150 MB the first time). Node 22 is needed. On a host Playwright does not support, such as Ubuntu 20.04, the Chromium download is refused. Point <code>PW_CHROMIUM_PATH</code> at an installed Chromium. See <a href="troubleshooting.html">Troubleshooting</a>.</p>
+<nav class="pager" aria-label="Pages"><a class="prev" href="thesis.html"><span>Previous</span>Thesis in Word</a><a class="next" href="fde.html"><span>Next</span>Forward-deployed engineering</a></nav>
+</main>
+<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#the-team">The team</a></li><li class="l2"><a href="#how-to-run-it">How to run it</a></li><li class="l2"><a href="#how-the-same-is-enforced">How &quot;the same&quot; is enforced</a></li><li class="l2"><a href="#setup">Setup</a></li></ul></aside>
+</div>
+<footer>Sabit Hive is made for <a href="https://sabitcommunity.org">Sabit</a>. These pages are built from <code>site/src</code> in the <a href="https://github.com/Zakcrust/sabit-hive">repository</a>. Screenshots are taken from a demo hive with made-up projects, using the hive's own browser MCP server.</footer>
+<script src="assets/search-index.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

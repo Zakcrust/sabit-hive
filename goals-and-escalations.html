@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Goals and escalations | Sabit Hive</title>
+<meta name="description" content="How to write a goal, what makes the team stop and ask you, and how to reply.">
+<meta property="og:title" content="Goals and escalations | Sabit Hive">
+<meta property="og:description" content="How to write a goal, what makes the team stop and ask you, and how to reply.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="doc">
+<a class="skip" href="#content">Skip to the content</a>
+<header class="top">
+  <button class="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">Menu</button>
+  <a class="brand" href="index.html">Sabit <span>Hive</span></a>
+  <span class="grow"></span>
+  <label class="sr" for="q">Search the docs</label>
+  <input id="q" type="search" placeholder="Search the docs" autocomplete="off">
+  <button class="theme" type="button" aria-label="Switch between light and dark">Theme</button>
+  <a class="gh" href="https://github.com/Zakcrust/sabit-hive">GitHub</a>
+</header>
+<div id="results" class="results" hidden></div>
+<div class="layout">
+<nav id="nav" aria-label="Documentation">
+<div class="group"><h2>Start here</h2><ul>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="concepts.html">How it works</a></li>
+</ul></div>
+<div class="group"><h2>Use it</h2><ul>
+<li><a href="monitor.html">The monitor</a></li>
+<li><a href="goals-and-escalations.html" aria-current="page">Goals and escalations</a></li>
+<li><a href="notifications.html">Email and Telegram</a></li>
+</ul></div>
+<div class="group"><h2>Teams</h2><ul>
+<li><a href="software-team.html">The software team</a></li>
+<li><a href="presets.html">Presets</a></li>
+<li><a href="thesis.html">Thesis in Word</a></li>
+<li><a href="migration.html">Legacy migration</a></li>
+<li><a href="fde.html">Forward-deployed engineering</a></li>
+</ul></div>
+<div class="group"><h2>Run it</h2><ul>
+<li><a href="browser.html">Headless browser</a></li>
+<li><a href="service.html">Run as a service</a></li>
+</ul></div>
+<div class="group"><h2>Reference</h2><ul>
+<li><a href="configuration.html">Configuration</a></li>
+<li><a href="commands.html">Commands and API</a></li>
+<li><a href="extending.html">Extending</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+</ul></div>
+</nav>
+<main id="content">
+<p class="eyebrow">Use it</p><h1>Goals and escalations</h1><p class="lede">How to write a goal, what makes the team stop and ask you, and how to reply.</p><h2 id="writing-a-goal">Writing a goal<a class="anchor" href="#writing-a-goal" aria-label="Link to this section">#</a></h2>
+<p>A goal is plain text in the <strong>New goal</strong> dialog (or <code>/goal</code> in Telegram). The product owner plans it into items of size L or smaller. Goals land in <code>docs/backlog/goals/</code> with a <code>status</code> (<code>new</code> then <code>planned</code>) and the list of items they produced.</p>
+<ul><li>Say who the user is, what they get and any hard constraint (a payment method, a language, a tone).</li><li>Do not describe screens or tables. The designer and the architect decide those.</li><li>A goal can be a <strong>spec</strong> (the full lifecycle) or a <strong>patch</strong> (a small fix, see <a href="software-team.html#patch-goals">The software team</a>). Other presets offer their own pipelines.</li></ul>
+<p>If the product owner cannot plan the goal, the monitor shows "Goal ... was not planned" with a <strong>Retry</strong> button. Read the feed first: the reason is there.</p>
+<h2 id="when-the-team-stops-for-you">When the team stops for you<a class="anchor" href="#when-the-team-stops-for-you" aria-label="Link to this section">#</a></h2>
+<p>By default (<code>&quot;autonomy&quot;: &quot;full&quot;</code>) you are not asked for approvals. Agents stop for you only in these cases:</p>
+<div class="table-wrap"><table><thead><tr><th>Code</th><th>Case</th></tr></thead><tbody><tr><td>E1</td><td>Irreversible or production-affecting action: deploy, real-data migration, delete, force-push, publish</td></tr><tr><td>E2</td><td>Something agents cannot get: credentials, API keys, accounts, paid services</td></tr><tr><td>E3</td><td>Legal, security or privacy exposure the docs do not settle</td></tr><tr><td>E4</td><td>A business fact that cannot be inferred and is costly to get wrong: pricing, money, contract terms</td></tr><tr><td>E5</td><td>Three runs in a row on one item with no progress (raised by the scheduler)</td></tr><tr><td>E6</td><td>The credit budget is reached (the scheduler pauses)</td></tr><tr><td>E7</td><td>The environment is broken: toolchain, Docker, database, network</td></tr><tr><td>E8</td><td>Mockup review: every finished mockup batch waits for you before the item leaves the mockup stage, in any autonomy mode</td></tr><tr><td>E9</td><td><code>software-engineering-fde</code> only: discovery questions. Fewer than three core facts about a goal are known, so the PO asks up to five questions, once per goal, each with a recommended answer</td></tr></tbody></table></div>
+<p>An escalation's card states the one decision it needs and a recommended answer.</p>
+<h2 id="replying">Replying<a class="anchor" href="#replying" aria-label="Link to this section">#</a></h2>
+<p>Reply in the card under <strong>Needs you</strong> on the Board. Your reply is written to the item's handoff log, and <code>swarm-master</code> carries it out (a deploy, a migration, an environment fix, applying a credential). Then <code>swarm-po</code> continues the item. A destructive step such as a force-push, <code>rm -rf</code>, dropping data or <code>sudo</code> needs your reply to name it.</p>
+<p>E5, E6 and E7 are not decisions, they are things to fix. For E5 read the item's last handoff row and the feed, fix the cause, then reply. For E6 raise <code>maxCredits</code> or approve the spend. For E7 repair the environment (for example <code>make db-up migrate-up</code> when the database is down).</p>
+<h2 id="mockup-review-e8">Mockup review (E8)<a class="anchor" href="#mockup-review-e8" aria-label="Link to this section">#</a></h2>
+<p>When the designer finishes a batch of mockups, the item waits for you. The card has three controls:</p>
+<ul><li><strong>Open mockups</strong> opens the mockup gallery in the Docs tab.</li><li><strong>Approve</strong> releases the item to the next stage.</li><li>A text box for the changes you want. As soon as you type, <strong>Approve</strong> becomes <strong>Request changes</strong> and the item goes back to the designer.</li></ul>
+<p>The reply goes to <code>swarm-po</code>, which releases the item or returns it to <code>swarm-ux</code>. The designer must first write sourced design research, and the scheduler sends a batch back without it. Turn the gate off with <code>&quot;mockupReview&quot;: false</code>. See <a href="configuration.html">Configuration</a>.</p>
+<h2 id="gated-autonomy">Gated autonomy<a class="anchor" href="#gated-autonomy" aria-label="Link to this section">#</a></h2>
+<p>Set <code>&quot;autonomy&quot;: &quot;gated&quot;</code> in the project's <code>swarm.config.json</code> to make every approval wait for you. It suits a first run, or a project where each finished piece must be signed off by a person.</p>
+<h2 id="email-and-telegram">Email and Telegram<a class="anchor" href="#email-and-telegram" aria-label="Link to this section">#</a></h2>
+<p>You do not have to watch the monitor. The hive can email people when a project needs a decision, and you can drive it from Telegram. See <a href="notifications.html">Notifications</a>.</p>
+<nav class="pager" aria-label="Pages"><a class="prev" href="monitor.html"><span>Previous</span>The monitor</a><a class="next" href="notifications.html"><span>Next</span>Email and Telegram</a></nav>
+</main>
+<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#writing-a-goal">Writing a goal</a></li><li class="l2"><a href="#when-the-team-stops-for-you">When the team stops for you</a></li><li class="l2"><a href="#replying">Replying</a></li><li class="l2"><a href="#mockup-review-e8">Mockup review (E8)</a></li><li class="l2"><a href="#gated-autonomy">Gated autonomy</a></li><li class="l2"><a href="#email-and-telegram">Email and Telegram</a></li></ul></aside>
+</div>
+<footer>Sabit Hive is made for <a href="https://sabitcommunity.org">Sabit</a>. These pages are built from <code>site/src</code> in the <a href="https://github.com/Zakcrust/sabit-hive">repository</a>. Screenshots are taken from a demo hive with made-up projects, using the hive's own browser MCP server.</footer>
+<script src="assets/search-index.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

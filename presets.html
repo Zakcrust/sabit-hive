@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Presets | Sabit Hive</title>
+<meta name="description" content="What a preset is, the five that ship, and how to choose.">
+<meta property="og:title" content="Presets | Sabit Hive">
+<meta property="og:description" content="What a preset is, the five that ship, and how to choose.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="doc">
+<a class="skip" href="#content">Skip to the content</a>
+<header class="top">
+  <button class="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">Menu</button>
+  <a class="brand" href="index.html">Sabit <span>Hive</span></a>
+  <span class="grow"></span>
+  <label class="sr" for="q">Search the docs</label>
+  <input id="q" type="search" placeholder="Search the docs" autocomplete="off">
+  <button class="theme" type="button" aria-label="Switch between light and dark">Theme</button>
+  <a class="gh" href="https://github.com/Zakcrust/sabit-hive">GitHub</a>
+</header>
+<div id="results" class="results" hidden></div>
+<div class="layout">
+<nav id="nav" aria-label="Documentation">
+<div class="group"><h2>Start here</h2><ul>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="concepts.html">How it works</a></li>
+</ul></div>
+<div class="group"><h2>Use it</h2><ul>
+<li><a href="monitor.html">The monitor</a></li>
+<li><a href="goals-and-escalations.html">Goals and escalations</a></li>
+<li><a href="notifications.html">Email and Telegram</a></li>
+</ul></div>
+<div class="group"><h2>Teams</h2><ul>
+<li><a href="software-team.html">The software team</a></li>
+<li><a href="presets.html" aria-current="page">Presets</a></li>
+<li><a href="thesis.html">Thesis in Word</a></li>
+<li><a href="migration.html">Legacy migration</a></li>
+<li><a href="fde.html">Forward-deployed engineering</a></li>
+</ul></div>
+<div class="group"><h2>Run it</h2><ul>
+<li><a href="browser.html">Headless browser</a></li>
+<li><a href="service.html">Run as a service</a></li>
+</ul></div>
+<div class="group"><h2>Reference</h2><ul>
+<li><a href="configuration.html">Configuration</a></li>
+<li><a href="commands.html">Commands and API</a></li>
+<li><a href="extending.html">Extending</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+</ul></div>
+</nav>
+<main id="content">
+<p class="eyebrow">Teams</p><h1>Presets</h1><p class="lede">What a preset is, the five that ship, and how to choose.</p><p>A preset is a kind of work the hive can run. It decides what a project is made from, which agents it has, the stages an item moves through and what is held for you. The scheduler has no stage or role names of its own: it reads them from the project's preset. Pick one in <strong>New project</strong>. A project keeps its preset.</p>
+<div class="table-wrap"><table><thead><tr><th>Preset</th><th>For</th><th>Team</th><th>Pipelines</th></tr></thead><tbody><tr><td><a href="software-team.html"><code>software-engineering</code></a></td><td>Spec-first Go and SvelteKit software</td><td><code>po</code>, <code>ba</code>, <code>ux</code>, <code>architect</code>, <code>backend</code>, <code>frontend</code>, <code>qa</code>, <code>tech-writer</code>, <code>master</code></td><td><code>spec</code>, <code>patch</code></td></tr><tr><td><a href="fde.html"><code>software-engineering-fde</code></a></td><td>The same, plus forward-deployed engineering</td><td>The same nine</td><td><code>spec</code> (adds <code>discover</code>, <code>recon</code>), <code>patch</code></td></tr><tr><td><a href="thesis.html"><code>thesis</code></a></td><td>Writing, importing, editing and formatting a thesis as a Word file, and finding and fixing its gaps with sourced research</td><td><code>chair</code>, <code>author</code>, <code>typesetter</code>, <code>checker</code>, <code>auditor</code>, <code>researcher</code></td><td><code>import</code>, <code>write</code>, <code>gaps</code>, <code>edit</code>, <code>format</code></td></tr><tr><td><a href="migration.html"><code>legacy-migration</code></a></td><td>Moving a legacy system to newer technology while keeping it the same</td><td><code>lead</code>, <code>archaeologist</code>, <code>recorder</code>, <code>architect</code>, <code>builder</code>, <code>parity</code></td><td><code>survey</code>, <code>migrate</code>, <code>fix</code></td></tr><tr><td><code>content-studio</code></td><td>Sourced research, market reports and Remotion video</td><td><code>editor</code>, <code>researcher</code>, <code>analyst</code>, <code>writer</code>, <code>producer</code>, <code>reviewer</code></td><td><code>video</code>, <code>report</code>, <code>revise</code></td></tr></tbody></table></div>
+<h2 id="what-a-preset-can-add-to-the-monitor">What a preset can add to the monitor<a class="anchor" href="#what-a-preset-can-add-to-the-monitor" aria-label="Link to this section">#</a></h2>
+<ul><li><strong>Files tab.</strong> Upload slots the preset declares. The thesis preset takes your <code>.docx</code> and your formatting rules. Uploads are checked against their type, never overwrite a file, and show progress.</li><li><strong>Output tab.</strong> The files the team produced, with a download for each and a preview. A <code>.docx</code> is drawn page by page in a sandboxed frame. It approximates Word.</li><li><strong>A different team.</strong> <code>routerEscalations</code> sends the reply to an escalation such as E9 to the router instead of <code>swarm-master</code>, and <code>overlay</code> lets a preset reuse another preset's template.</li></ul>
+<h2 id="choosing">Choosing<a class="anchor" href="#choosing" aria-label="Link to this section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>If you want to...</th><th>Use</th></tr></thead><tbody><tr><td>Build a new application from a goal</td><td><code>software-engineering</code></td></tr><tr><td>Build for a client with unknown facts, an existing system or outside services</td><td><code>software-engineering-fde</code></td></tr><tr><td>Produce or fix an academic document in Word</td><td><code>thesis</code></td></tr><tr><td>Rebuild an old system on a new stack without changing its behaviour</td><td><code>legacy-migration</code></td></tr><tr><td>Research a topic, write a report or make a video</td><td><code>content-studio</code></td></tr></tbody></table></div>
+<h2 id="content-studio">content-studio<a class="anchor" href="#content-studio" aria-label="Link to this section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>Pipeline</th><th>Stages</th><th>Plan</th></tr></thead><tbody><tr><td><code>video</code> (default)</td><td>research, script, storyboard, build, review, done</td><td><code>swarm-editor</code> plans goals and writes briefs</td></tr><tr><td><code>report</code></td><td>research, analysis, review, done</td><td><code>swarm-editor</code></td></tr><tr><td><code>revise</code></td><td>build, review, done</td><td>direct: one item for <code>swarm-producer</code></td></tr></tbody></table></div>
+<p>The editor is the router and your stand-in. There is no database, no executor and no review gate. The reviewer's PASS sets <code>needs-review</code> for the editor, which approves. To approve each finished piece yourself, set <code>&quot;autonomy&quot;: &quot;gated&quot;</code> in the project's <code>swarm.config.json</code>. Creating a project runs <code>npx create-video@latest</code> (needs Node 22 and network access) and a browser is downloaded on the first render. Remotion is free for individuals and companies of up to 3 people, and sends render-usage telemetry.</p>
+<h2 id="limits">Limits<a class="anchor" href="#limits" aria-label="Link to this section">#</a></h2>
+<aside class="callout limit"><strong class="label">Limit</strong><p>The presets other than <code>software-engineering</code> were tested with their own tool tests (Word files, parity checks, live verification) and with fake runners. No goal has gone through their real agents end to end yet. Start with a small goal.</p></aside>
+<p>Existing projects are frozen on the copy they were made from. To make your own preset, see <a href="extending.html">Extending</a>.</p>
+<nav class="pager" aria-label="Pages"><a class="prev" href="software-team.html"><span>Previous</span>The software team</a><a class="next" href="thesis.html"><span>Next</span>Thesis in Word</a></nav>
+</main>
+<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#what-a-preset-can-add-to-the-monitor">What a preset can add to the monitor</a></li><li class="l2"><a href="#choosing">Choosing</a></li><li class="l2"><a href="#content-studio">content-studio</a></li><li class="l2"><a href="#limits">Limits</a></li></ul></aside>
+</div>
+<footer>Sabit Hive is made for <a href="https://sabitcommunity.org">Sabit</a>. These pages are built from <code>site/src</code> in the <a href="https://github.com/Zakcrust/sabit-hive">repository</a>. Screenshots are taken from a demo hive with made-up projects, using the hive's own browser MCP server.</footer>
+<script src="assets/search-index.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

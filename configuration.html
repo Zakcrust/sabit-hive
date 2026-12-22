@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configuration | Sabit Hive</title>
+<meta name="description" content="Every setting in swarm.config.json, the environment variables, and where files live.">
+<meta property="og:title" content="Configuration | Sabit Hive">
+<meta property="og:description" content="Every setting in swarm.config.json, the environment variables, and where files live.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="doc">
+<a class="skip" href="#content">Skip to the content</a>
+<header class="top">
+  <button class="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">Menu</button>
+  <a class="brand" href="index.html">Sabit <span>Hive</span></a>
+  <span class="grow"></span>
+  <label class="sr" for="q">Search the docs</label>
+  <input id="q" type="search" placeholder="Search the docs" autocomplete="off">
+  <button class="theme" type="button" aria-label="Switch between light and dark">Theme</button>
+  <a class="gh" href="https://github.com/Zakcrust/sabit-hive">GitHub</a>
+</header>
+<div id="results" class="results" hidden></div>
+<div class="layout">
+<nav id="nav" aria-label="Documentation">
+<div class="group"><h2>Start here</h2><ul>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="concepts.html">How it works</a></li>
+</ul></div>
+<div class="group"><h2>Use it</h2><ul>
+<li><a href="monitor.html">The monitor</a></li>
+<li><a href="goals-and-escalations.html">Goals and escalations</a></li>
+<li><a href="notifications.html">Email and Telegram</a></li>
+</ul></div>
+<div class="group"><h2>Teams</h2><ul>
+<li><a href="software-team.html">The software team</a></li>
+<li><a href="presets.html">Presets</a></li>
+<li><a href="thesis.html">Thesis in Word</a></li>
+<li><a href="migration.html">Legacy migration</a></li>
+<li><a href="fde.html">Forward-deployed engineering</a></li>
+</ul></div>
+<div class="group"><h2>Run it</h2><ul>
+<li><a href="browser.html">Headless browser</a></li>
+<li><a href="service.html">Run as a service</a></li>
+</ul></div>
+<div class="group"><h2>Reference</h2><ul>
+<li><a href="configuration.html" aria-current="page">Configuration</a></li>
+<li><a href="commands.html">Commands and API</a></li>
+<li><a href="extending.html">Extending</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+</ul></div>
+</nav>
+<main id="content">
+<p class="eyebrow">Reference</p><h1>Configuration</h1><p class="lede">Every setting in swarm.config.json, the environment variables, and where files live.</p><h2 id="swarmconfigjson">swarm.config.json<a class="anchor" href="#swarmconfigjson" aria-label="Link to this section">#</a></h2>
+<p>In the hive's repository root. Missing fields use these defaults. Each new project gets its own copy of the per-project fields in its own <code>swarm.config.json</code>, so a project can differ.</p>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>Default</th><th>Meaning</th></tr></thead><tbody><tr><td><code>autonomy</code></td><td><code>full</code></td><td><code>full</code>: the PO approves for you. <code>gated</code>: every approval waits for you</td></tr><tr><td><code>mockupReview</code></td><td><code>true</code></td><td>Hold every finished mockup batch for your review (E8). The designer must first write sourced design research; the scheduler returns a batch without it</td></tr><tr><td><code>maxAttempts</code></td><td><code>3</code></td><td>Runs without progress before an item escalates (E5)</td></tr><tr><td><code>parallel</code></td><td><code>1</code></td><td>Runs at once. Above 1, different items share one working tree and git operations can collide</td></tr><tr><td><code>maxCredits</code></td><td><code>0</code></td><td>Credit cap for the session. <code>0</code> means no cap. At the cap the swarm pauses (E6)</td></tr><tr><td><code>pollSeconds</code></td><td><code>5</code></td><td>How often the scheduler looks for work</td></tr><tr><td><code>runTimeoutMinutes</code></td><td><code>45</code></td><td>A single run is stopped after this long</td></tr><tr><td><code>idleMinutes</code></td><td><code>8</code></td><td>A run is ended when its agent has been silent this long with no tool running (a leftover background job can keep a finished run open). Negative turns it off</td></tr><tr><td><code>projectsDir</code></td><td><code>~/sabit-hive-project</code></td><td>Hive only. Where projects are created. <code>~</code>, absolute and repository-relative paths work</td></tr><tr><td><code>maxCreditsTotal</code></td><td><code>0</code></td><td>Hive only. Credit cap across all projects. <code>0</code> means no cap</td></tr></tbody></table></div>
+<aside class="callout limit"><strong class="label">Limit</strong><p><code>parallel</code> above 1 is untested.</p></aside>
+<h2 id="environment">Environment<a class="anchor" href="#environment" aria-label="Link to this section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>Variable</th><th>Meaning</th></tr></thead><tbody><tr><td><code>SWARM_RUNNER</code></td><td><code>auto</code>, <code>agy</code> or <code>kiro</code></td></tr><tr><td><code>SWARM_AGY_BIN</code>, <code>SWARM_KIRO_BIN</code></td><td>Path to the agent CLI when it is not on <code>PATH</code></td></tr><tr><td><code>SWARM_TOKEN</code></td><td>Access token. Required to listen on a non-loopback address</td></tr><tr><td><code>SWARM_SMTP_HOST</code>, <code>_PORT</code>, <code>_USER</code>, <code>_PASS</code>, <code>_FROM</code>, <code>_SECURITY</code></td><td>Email login</td></tr><tr><td><code>SWARM_PUBLIC_URL</code></td><td>The link in notification mail</td></tr><tr><td><code>SWARM_EMAIL_TO</code></td><td>Imported once into the email list, then ignored</td></tr><tr><td><code>SWARM_NOTIFY_DB</code></td><td>The database that holds the email list, default <code>sabit_hive</code></td></tr><tr><td><code>TELEGRAM_BOT_TOKEN</code>, <code>TELEGRAM_ALLOWED_CHAT_IDS</code></td><td>The Telegram bot</td></tr><tr><td><code>PW_CHROMIUM_PATH</code></td><td>In a project's <code>.env</code>: the Chromium its Playwright tests use</td></tr><tr><td><code>BROWSER_MCP_*</code></td><td>The headless browser, see <a href="browser.html">Headless browser</a></td></tr></tbody></table></div>
+<h2 id="files-and-folders">Files and folders<a class="anchor" href="#files-and-folders" aria-label="Link to this section">#</a></h2>
+<pre class="code"><code>~/sabit-hive-project/&lt;name&gt;/        a project (outside the repository)
+  swarm.project.json                name, ports, database, preset
+  swarm.config.json                 the project&#x27;s own settings
+  docs/backlog/BL-###-*.md          backlog items
+  docs/backlog/goals/               your goals
+  docs/decisions/                   what the team assumed
+  .swarm/events.jsonl               the event log (git-ignored)
+  .kiro/agents                      the agents (a link to the hive&#x27;s definitions)
+  .kiro/settings/mcp.json           MCP servers, including the hive&#x27;s browser
+
+~/.config/sabit-hive/env            the service&#x27;s settings
+~/.config/sabit-hive/subscribers.json  the saved copy of the email list
+~/.local/state/sabit-hive/hive.log  the service log (Linux)</code></pre>
+<p>In the repository:</p>
+<pre class="code"><code>.kiro/agents/             the nine Kiro agents (v3 JSON) and their prompts
+.agents/agents/           the nine Antigravity agents (agent.md)
+.agents/docs/             roles, lifecycle, autonomy, presets, browser
+presets/                  software-engineering, -fde, thesis, legacy-migration, content-studio
+tools/swarm/              the scheduler and monitor (Go, no dependencies)
+tools/browser-mcp/        the headless browser MCP server (Node)
+infra/postgres/           one shared PostgreSQL for every project
+infra/nginx/              the monitor behind nginx with a login
+site/                     these pages</code></pre>
+<h2 id="shared-postgresql">Shared PostgreSQL<a class="anchor" href="#shared-postgresql" aria-label="Link to this section">#</a></h2>
+<p>One container, <code>sabit-hive-postgres</code>, defined in <code>infra/postgres/docker-compose.yml</code>. Its admin password and host port (first free from 5433) are in <code>infra/postgres/.env</code>, written when the first project is created. Each project gets a database and a role named after it (hyphens become underscores). Other projects' roles cannot connect to it. In a project, <code>SHARED_DB=1</code> in <code>.env</code> makes <code>make db-up</code>, <code>db-down</code>, <code>db-ddl</code> and the <code>make verify</code> database check use the shared server. <code>make db-down</code> leaves it running.</p>
+<h2 id="removing-a-project">Removing a project<a class="anchor" href="#removing-a-project" aria-label="Link to this section">#</a></h2>
+<p><strong>Manage</strong>, then <strong>Remove</strong> or <strong>Purge</strong>, and type the project name.</p>
+<ul><li><strong>Remove</strong> takes the project off the monitor. The folder and the database stay. The scheduler renames <code>swarm.project.json</code> to <code>swarm.project.json.removed</code>. To bring the project back, rename it and restart the hive.</li><li><strong>Purge</strong> drops the project's database and role, then deletes the folder, including its git history. This cannot be undone. If the shared database is stopped the purge is refused and nothing changes.</li></ul>
+<nav class="pager" aria-label="Pages"><a class="prev" href="service.html"><span>Previous</span>Run as a service</a><a class="next" href="commands.html"><span>Next</span>Commands and API</a></nav>
+</main>
+<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#swarmconfigjson">swarm.config.json</a></li><li class="l2"><a href="#environment">Environment</a></li><li class="l2"><a href="#files-and-folders">Files and folders</a></li><li class="l2"><a href="#shared-postgresql">Shared PostgreSQL</a></li><li class="l2"><a href="#removing-a-project">Removing a project</a></li></ul></aside>
+</div>
+<footer>Sabit Hive is made for <a href="https://sabitcommunity.org">Sabit</a>. These pages are built from <code>site/src</code> in the <a href="https://github.com/Zakcrust/sabit-hive">repository</a>. Screenshots are taken from a demo hive with made-up projects, using the hive's own browser MCP server.</footer>
+<script src="assets/search-index.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

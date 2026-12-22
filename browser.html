@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Headless browser | Sabit Hive</title>
+<meta name="description" content="A browser the hive owns, served to agents over stdio. It uses a Chromium already on the host, so it does not depend on Playwright&#x27;s downloads.">
+<meta property="og:title" content="Headless browser | Sabit Hive">
+<meta property="og:description" content="A browser the hive owns, served to agents over stdio. It uses a Chromium already on the host, so it does not depend on Playwright&#x27;s downloads.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="doc">
+<a class="skip" href="#content">Skip to the content</a>
+<header class="top">
+  <button class="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">Menu</button>
+  <a class="brand" href="index.html">Sabit <span>Hive</span></a>
+  <span class="grow"></span>
+  <label class="sr" for="q">Search the docs</label>
+  <input id="q" type="search" placeholder="Search the docs" autocomplete="off">
+  <button class="theme" type="button" aria-label="Switch between light and dark">Theme</button>
+  <a class="gh" href="https://github.com/Zakcrust/sabit-hive">GitHub</a>
+</header>
+<div id="results" class="results" hidden></div>
+<div class="layout">
+<nav id="nav" aria-label="Documentation">
+<div class="group"><h2>Start here</h2><ul>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="concepts.html">How it works</a></li>
+</ul></div>
+<div class="group"><h2>Use it</h2><ul>
+<li><a href="monitor.html">The monitor</a></li>
+<li><a href="goals-and-escalations.html">Goals and escalations</a></li>
+<li><a href="notifications.html">Email and Telegram</a></li>
+</ul></div>
+<div class="group"><h2>Teams</h2><ul>
+<li><a href="software-team.html">The software team</a></li>
+<li><a href="presets.html">Presets</a></li>
+<li><a href="thesis.html">Thesis in Word</a></li>
+<li><a href="migration.html">Legacy migration</a></li>
+<li><a href="fde.html">Forward-deployed engineering</a></li>
+</ul></div>
+<div class="group"><h2>Run it</h2><ul>
+<li><a href="browser.html" aria-current="page">Headless browser</a></li>
+<li><a href="service.html">Run as a service</a></li>
+</ul></div>
+<div class="group"><h2>Reference</h2><ul>
+<li><a href="configuration.html">Configuration</a></li>
+<li><a href="commands.html">Commands and API</a></li>
+<li><a href="extending.html">Extending</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+</ul></div>
+</nav>
+<main id="content">
+<p class="eyebrow">Run it</p><h1>Headless browser</h1><p class="lede">A browser the hive owns, served to agents over stdio. It uses a Chromium already on the host, so it does not depend on Playwright's downloads.</p><p>Agents that need to look at a page (a mockup, a built screen, a diff) call the <code>@browser</code> tools. The server behind them is <code>tools/browser-mcp</code>: an MCP server over stdio, written for Node on <code>playwright-core</code>. It exists because installing Playwright's own browsers fails on hosts Playwright does not support (for example Ubuntu 20.04), and because Playwright versions drift between projects.</p>
+<aside class="callout note"><strong class="label">Note</strong><p>The screenshots on these pages were taken with this server. A script (<code>site/demo/shoot.mjs</code>) starts it over stdio, the same way <code>kiro-cli</code> does, and drives a demo hive.</p></aside>
+<h2 id="set-up">Set up<a class="anchor" href="#set-up" aria-label="Link to this section">#</a></h2>
+<pre class="code"><code data-lang="bash">make browser-setup     # npm ci in tools/browser-mcp, downloads no browser
+make browser-check     # start Chromium, load a page, take a screenshot
+make browser-test      # the server&#x27;s own tests (needs a Chromium)</code></pre>
+<p><code>make hive-install</code> and <code>make hive-restart</code> install the dependencies when they are missing. At start the hive runs one check and logs <code>browser MCP: ready (Chromium …)</code> or what is wrong. The <strong>More</strong> menu shows an amber dot only when the check fails. Choose <strong>Check the browser</strong> there to run it again.</p>
+<h2 id="which-chromium">Which Chromium<a class="anchor" href="#which-chromium" aria-label="Link to this section">#</a></h2>
+<p>The first match wins:</p>
+<ol><li><code>BROWSER_MCP_CHROMIUM</code></li><li><code>PW_CHROMIUM_PATH</code></li><li>The Playwright cache <code>~/.cache/ms-playwright</code>: the revision closest to the pinned <code>playwright-core</code>, headless shell first</li><li><code>chromium</code>, <code>chromium-browser</code> or <code>google-chrome</code> on <code>PATH</code></li></ol>
+<p>It retries with <code>--no-sandbox</code> only when the sandbox itself fails.</p>
+<h2 id="how-agents-get-it">How agents get it<a class="anchor" href="#how-agents-get-it" aria-label="Link to this section">#</a></h2>
+<p>At start-up and when you create a project the hive writes <code>mcpServers.browser</code> into <code>&lt;project&gt;/.kiro/settings/mcp.json</code>:</p>
+<ul><li>Other servers and fields in the file are kept (for example FigCraft).</li><li>An entry the hive did not write (no <code>SABIT_HIVE_MANAGED</code> in its <code>env</code>) is left alone.</li><li>A <code>disabled</code> flag you set is kept.</li><li>An unreadable file is not touched.</li><li>Nothing is written until <code>make browser-setup</code> has run.</li></ul>
+<p>An agent opts in with <code>&quot;@browser&quot;</code> in its <code>tools</code> and <code>&quot;includeMcpJson&quot;: true</code>. Today that is <code>swarm-ux</code>, <code>swarm-frontend</code>, <code>swarm-qa</code> and <code>swarm-tech-writer</code> (software-engineering and software-engineering-fde), and <code>swarm-recorder</code>, <code>swarm-builder</code> and <code>swarm-parity</code> (legacy-migration). Only the <code>kiro</code> runner is supported.</p>
+<aside class="callout warning"><strong class="label">Warning</strong><p><code>includeMcpJson</code> also starts the MCP servers in your user-level <code>~/.kiro/settings/mcp.json</code> for these agents.</p></aside>
+<h2 id="tools">Tools<a class="anchor" href="#tools" aria-label="Link to this section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>Tool</th><th>Does</th></tr></thead><tbody><tr><td><code>navigate</code>, <code>back</code></td><td>Open a URL, go back</td></tr><tr><td><code>snapshot</code></td><td>The page as an accessibility tree. Each element has a reference like <code>[ref=e5]</code></td></tr><tr><td><code>screenshot</code></td><td>The page, an element or the whole scrollable page. <code>save_to</code> writes it into the project</td></tr><tr><td><code>resize</code>, <code>emulate</code></td><td>Window size, colour scheme, reduced motion</td></tr><tr><td><code>click</code>, <code>hover</code>, <code>fill</code>, <code>press_key</code>, <code>select_option</code></td><td>Act on an element by reference or selector</td></tr><tr><td><code>wait_for</code></td><td>Text, a selector, network idle or a delay</td></tr><tr><td><code>evaluate</code>, <code>page_text</code></td><td>Read from the page</td></tr><tr><td><code>console</code>, <code>network</code></td><td>What the page logged and requested, and what the policy blocked</td></tr><tr><td><code>tabs</code></td><td>List, open, select or close tabs (at most 4)</td></tr><tr><td><code>serve</code></td><td>Host a built or static folder of the project on a loopback URL (at most 3)</td></tr><tr><td><code>status</code></td><td>What the browser is, what it may reach, where it may save</td></tr><tr><td><code>close</code></td><td>Close the browser</td></tr></tbody></table></div>
+<p>Calls run one at a time and time out after 90 seconds. The browser closes after 10 idle minutes (<code>BROWSER_MCP_IDLE_MINUTES</code>).</p>
+<h2 id="limits-by-design">Limits, by design<a class="anchor" href="#limits-by-design" aria-label="Link to this section">#</a></h2>
+<p>Agents run headless with <code>curl</code> and <code>wget</code> denied, so the browser must not become a way out to the internet.</p>
+<ul><li>It reaches loopback and <code>file:</code> URLs inside the project only. Other hosts need <code>BROWSER_MCP_ALLOW_HOSTS</code> (<code>*</code> allows all).</li><li>The rule is enforced inside Chromium (a dead proxy plus a bypass list for the allowed hosts, with WebRTC leaks off), because a request filter alone does not see redirects. A request filter and a WebSocket filter remain as a second layer.</li><li>Screenshots are saved only under the project's media folders and <code>docs/backlog/reports</code>, image extensions only. This bypasses an agent's own write scope, which is why those folders are fenced.</li><li>It cannot start a server that keeps running, because agents cannot run commands that do not exit. <code>serve</code> covers built and static folders. A dynamic app needs a finite <code>make</code> target, or you.</li><li>It does not fix <code>playwright test</code> in a project. That uses the project's own Playwright and <code>PW_CHROMIUM_PATH</code>.</li></ul>
+<h2 id="project-end-to-end-tests">Project end-to-end tests<a class="anchor" href="#project-end-to-end-tests" aria-label="Link to this section">#</a></h2>
+<p>New projects get <code>PW_CHROMIUM_PATH</code> filled in at creation: the variable if the hive has it set, else the newest <code>chromium-*/chrome-linux64/chrome</code> in <code>~/.cache/ms-playwright</code>, else empty. Existing projects keep their <code>.env</code>. Set it by hand for those:</p>
+<pre class="code"><code data-lang="bash">PW_CHROMIUM_PATH=/home/you/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome</code></pre>
+<h2 id="environment">Environment<a class="anchor" href="#environment" aria-label="Link to this section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>Variable</th><th>Meaning</th></tr></thead><tbody><tr><td><code>BROWSER_MCP_ROOT</code></td><td>The project folder (set by the hive)</td></tr><tr><td><code>BROWSER_MCP_SAVE_DIRS</code></td><td>Comma list of folders screenshots may go to (set by the hive)</td></tr><tr><td><code>BROWSER_MCP_ALLOW_HOSTS</code></td><td>Extra reachable hosts, <code>*</code> for all</td></tr><tr><td><code>BROWSER_MCP_CHROMIUM</code></td><td>A Chromium binary</td></tr><tr><td><code>BROWSER_MCP_IDLE_MINUTES</code></td><td>Idle time before it closes</td></tr><tr><td><code>BROWSER_MCP_NO_SANDBOX</code></td><td><code>1</code> starts without the Chromium sandbox</td></tr><tr><td><code>BROWSER_MCP_ACTION_TIMEOUT_MS</code>, <code>BROWSER_MCP_NAV_TIMEOUT_MS</code></td><td>Timeouts</td></tr></tbody></table></div>
+<nav class="pager" aria-label="Pages"><a class="prev" href="fde.html"><span>Previous</span>Forward-deployed engineering</a><a class="next" href="service.html"><span>Next</span>Run as a service</a></nav>
+</main>
+<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#set-up">Set up</a></li><li class="l2"><a href="#which-chromium">Which Chromium</a></li><li class="l2"><a href="#how-agents-get-it">How agents get it</a></li><li class="l2"><a href="#tools">Tools</a></li><li class="l2"><a href="#limits-by-design">Limits, by design</a></li><li class="l2"><a href="#project-end-to-end-tests">Project end-to-end tests</a></li><li class="l2"><a href="#environment">Environment</a></li></ul></aside>
+</div>
+<footer>Sabit Hive is made for <a href="https://sabitcommunity.org">Sabit</a>. These pages are built from <code>site/src</code> in the <a href="https://github.com/Zakcrust/sabit-hive">repository</a>. Screenshots are taken from a demo hive with made-up projects, using the hive's own browser MCP server.</footer>
+<script src="assets/search-index.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

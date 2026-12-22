@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forward-deployed engineering | Sabit Hive</title>
+<meta name="description" content="The software team plus discovery questions, recon, integration rules, live verification and a handoff note.">
+<meta property="og:title" content="Forward-deployed engineering | Sabit Hive">
+<meta property="og:description" content="The software team plus discovery questions, recon, integration rules, live verification and a handoff note.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="doc">
+<a class="skip" href="#content">Skip to the content</a>
+<header class="top">
+  <button class="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">Menu</button>
+  <a class="brand" href="index.html">Sabit <span>Hive</span></a>
+  <span class="grow"></span>
+  <label class="sr" for="q">Search the docs</label>
+  <input id="q" type="search" placeholder="Search the docs" autocomplete="off">
+  <button class="theme" type="button" aria-label="Switch between light and dark">Theme</button>
+  <a class="gh" href="https://github.com/Zakcrust/sabit-hive">GitHub</a>
+</header>
+<div id="results" class="results" hidden></div>
+<div class="layout">
+<nav id="nav" aria-label="Documentation">
+<div class="group"><h2>Start here</h2><ul>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="concepts.html">How it works</a></li>
+</ul></div>
+<div class="group"><h2>Use it</h2><ul>
+<li><a href="monitor.html">The monitor</a></li>
+<li><a href="goals-and-escalations.html">Goals and escalations</a></li>
+<li><a href="notifications.html">Email and Telegram</a></li>
+</ul></div>
+<div class="group"><h2>Teams</h2><ul>
+<li><a href="software-team.html">The software team</a></li>
+<li><a href="presets.html">Presets</a></li>
+<li><a href="thesis.html">Thesis in Word</a></li>
+<li><a href="migration.html">Legacy migration</a></li>
+<li><a href="fde.html" aria-current="page">Forward-deployed engineering</a></li>
+</ul></div>
+<div class="group"><h2>Run it</h2><ul>
+<li><a href="browser.html">Headless browser</a></li>
+<li><a href="service.html">Run as a service</a></li>
+</ul></div>
+<div class="group"><h2>Reference</h2><ul>
+<li><a href="configuration.html">Configuration</a></li>
+<li><a href="commands.html">Commands and API</a></li>
+<li><a href="extending.html">Extending</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+</ul></div>
+</nav>
+<main id="content">
+<p class="eyebrow">Teams</p><h1>Forward-deployed engineering</h1><p class="lede">The software team plus discovery questions, recon, integration rules, live verification and a handoff note.</p><p><code>software-engineering-fde</code> is the software-engineering preset (same template, same nine agents, same gates) plus five additions adapted from the Senior Forward Deployed Engineer method (<a href="https://github.com/Harrypatria/senior-fde">senior-fde</a>, MIT). The rules are in the project's <code>.agents/docs/fde.md</code>.</p>
+<div class="table-wrap"><table><thead><tr><th>Addition</th><th>Where</th><th>Gate</th></tr></thead><tbody><tr><td>Discovery</td><td><code>swarm-po</code> at planning writes <code>docs/discovery/DISC-###.md</code> with five core facts. With fewer than three known, one item at stage <code>discover</code> is escalated as <strong>E9</strong> with at most five questions, once per goal. The reply goes to the PO, not to <code>swarm-master</code></td><td>Facts cited, guesses marked <code>assumption: true</code></td></tr><tr><td>Recon</td><td><code>swarm-architect</code> at stage <code>recon</code>, before <code>spec</code>, for items that touch existing code, data or an outside service: <code>docs/recon/BL-###-recon.md</code></td><td>Evidence per claim</td></tr><tr><td>Integration rules</td><td><code>.agents/docs/integrations.md</code>: timeouts, bounded retries, a rate limit under the quota, idempotency keys, a circuit breaker, audit and a fake for tests. One card per service in <code>docs/integrations/</code></td><td><code>make integration-check</code></td></tr><tr><td>Live verification</td><td><code>swarm-qa</code> at <code>verify</code> writes <code>docs/verification/BL-###.json</code>. <code>make live-verify ITEM=BL-###</code> builds the backend, starts it on a free port, records real requests and responses with secrets redacted, and stops it</td><td>Exit 0 is needed for PASS when the item has API behaviour</td></tr><tr><td>Handoff</td><td><code>swarm-tech-writer</code> at <code>userdocs</code>: <code>docs/handoff/BL-###-handoff.md</code> with a demo script, deliverables, stubs and hardening</td><td>PO checks it before <code>done</code></td></tr></tbody></table></div>
+<p>The <code>spec</code> pipeline becomes <code>discover, recon, spec, mockup, api, build, verify, uat, userdocs, done</code>. <code>patch</code> is unchanged apart from a live-verify hint.</p>
+<h2 id="answering-discovery-questions-e9">Answering discovery questions (E9)<a class="anchor" href="#answering-discovery-questions-e9" aria-label="Link to this section">#</a></h2>
+<p>When a goal leaves core facts unknown, the PO asks up to five questions, each with a recommended answer. Reply in the card. A short reply such as "use the recommended answers" is enough. The questions come once per goal, so a new goal may wait for you once.</p>
+<aside class="callout limit"><strong class="label">Limit</strong><p>Live verification covers the HTTP behaviour of the backend. Screens are still proven by e2e runs and screenshots. A backend that needs the database needs <code>make db-up</code> first.</p></aside>
+<h2 id="keeping-it-in-sync">Keeping it in sync<a class="anchor" href="#keeping-it-in-sync" aria-label="Link to this section">#</a></h2>
+<p>The agents, <code>preset.json</code>, the agy copies and the backlog template of this preset are generated from the base preset. After you change a software-engineering agent, run:</p>
+<pre class="code"><code data-lang="bash">python3 presets/software-engineering-fde/sync.py</code></pre>
+<p>A Go test fails when the generated files are stale.</p>
+<nav class="pager" aria-label="Pages"><a class="prev" href="migration.html"><span>Previous</span>Legacy migration</a><a class="next" href="browser.html"><span>Next</span>Headless browser</a></nav>
+</main>
+<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#answering-discovery-questions-e9">Answering discovery questions (E9)</a></li><li class="l2"><a href="#keeping-it-in-sync">Keeping it in sync</a></li></ul></aside>
+</div>
+<footer>Sabit Hive is made for <a href="https://sabitcommunity.org">Sabit</a>. These pages are built from <code>site/src</code> in the <a href="https://github.com/Zakcrust/sabit-hive">repository</a>. Screenshots are taken from a demo hive with made-up projects, using the hive's own browser MCP server.</footer>
+<script src="assets/search-index.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

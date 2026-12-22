@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Commands and API | Sabit Hive</title>
+<meta name="description" content="The make targets of the hive and of a project, the scheduler&#x27;s flags and the monitor&#x27;s HTTP API.">
+<meta property="og:title" content="Commands and API | Sabit Hive">
+<meta property="og:description" content="The make targets of the hive and of a project, the scheduler&#x27;s flags and the monitor&#x27;s HTTP API.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="doc">
+<a class="skip" href="#content">Skip to the content</a>
+<header class="top">
+  <button class="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">Menu</button>
+  <a class="brand" href="index.html">Sabit <span>Hive</span></a>
+  <span class="grow"></span>
+  <label class="sr" for="q">Search the docs</label>
+  <input id="q" type="search" placeholder="Search the docs" autocomplete="off">
+  <button class="theme" type="button" aria-label="Switch between light and dark">Theme</button>
+  <a class="gh" href="https://github.com/Zakcrust/sabit-hive">GitHub</a>
+</header>
+<div id="results" class="results" hidden></div>
+<div class="layout">
+<nav id="nav" aria-label="Documentation">
+<div class="group"><h2>Start here</h2><ul>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="concepts.html">How it works</a></li>
+</ul></div>
+<div class="group"><h2>Use it</h2><ul>
+<li><a href="monitor.html">The monitor</a></li>
+<li><a href="goals-and-escalations.html">Goals and escalations</a></li>
+<li><a href="notifications.html">Email and Telegram</a></li>
+</ul></div>
+<div class="group"><h2>Teams</h2><ul>
+<li><a href="software-team.html">The software team</a></li>
+<li><a href="presets.html">Presets</a></li>
+<li><a href="thesis.html">Thesis in Word</a></li>
+<li><a href="migration.html">Legacy migration</a></li>
+<li><a href="fde.html">Forward-deployed engineering</a></li>
+</ul></div>
+<div class="group"><h2>Run it</h2><ul>
+<li><a href="browser.html">Headless browser</a></li>
+<li><a href="service.html">Run as a service</a></li>
+</ul></div>
+<div class="group"><h2>Reference</h2><ul>
+<li><a href="configuration.html">Configuration</a></li>
+<li><a href="commands.html" aria-current="page">Commands and API</a></li>
+<li><a href="extending.html">Extending</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+</ul></div>
+</nav>
+<main id="content">
+<p class="eyebrow">Reference</p><h1>Commands and API</h1><p class="lede">The make targets of the hive and of a project, the scheduler's flags and the monitor's HTTP API.</p><h2 id="hive-commands">Hive commands<a class="anchor" href="#hive-commands" aria-label="Link to this section">#</a></h2>
+<p>Run these from the hive repository.</p>
+<div class="table-wrap"><table><thead><tr><th>Command</th><th>Does</th></tr></thead><tbody><tr><td><code>make hive</code></td><td>Team plus monitor on <code>127.0.0.1:7777</code></td></tr><tr><td><code>make hive-monitor</code></td><td>Monitor only, starts no agents and no Telegram bot</td></tr><tr><td><code>make hive-install</code>, <code>hive-uninstall</code></td><td>Install or remove the background service</td></tr><tr><td><code>make hive-start</code>, <code>hive-stop</code>, <code>hive-restart</code>, <code>hive-status</code>, <code>hive-logs</code></td><td>Control the service. <code>hive-restart</code> rebuilds first</td></tr><tr><td><code>make hive-test</code></td><td>Vet and test the scheduler with <code>-race</code>, against fake runners. Spends no credits</td></tr><tr><td><code>make browser-setup</code>, <code>browser-check</code>, <code>browser-test</code></td><td>The headless browser, see <a href="browser.html">Headless browser</a></td></tr><tr><td><code>make backlog</code></td><td>List backlog items by stage, owner and status</td></tr><tr><td><code>make trace-check</code></td><td>Fail when a requirement is not linked to its mockups, operations and tests</td></tr></tbody></table></div>
+<p>Run one agent by hand with <code>kiro-cli chat --agent swarm-ba</code> (or <code>agy --agent swarm-ba</code>) and name the backlog item in your first message.</p>
+<h2 id="scheduler-flags">Scheduler flags<a class="anchor" href="#scheduler-flags" aria-label="Link to this section">#</a></h2>
+<p>From <code>tools/swarm</code>: <code>go run . --root ../.. --addr 127.0.0.1:7777 [--no-run] [--runner auto|agy|kiro] [--email-test]</code>.</p>
+<div class="table-wrap"><table><thead><tr><th>Flag</th><th>Meaning</th></tr></thead><tbody><tr><td><code>--root</code></td><td>The hive repository</td></tr><tr><td><code>--addr</code></td><td>Listen address. A non-loopback address needs <code>SWARM_TOKEN</code></td></tr><tr><td><code>--no-run</code></td><td>Monitor only</td></tr><tr><td><code>--runner</code></td><td>The agent CLI: <code>auto</code>, <code>agy</code> or <code>kiro</code> (also <code>SWARM_RUNNER</code>)</td></tr><tr><td><code>--email-test</code></td><td>Send a test notification with the <code>SWARM_SMTP_*</code> settings and exit</td></tr></tbody></table></div>
+<h2 id="project-commands">Project commands<a class="anchor" href="#project-commands" aria-label="Link to this section">#</a></h2>
+<p>Run these inside a software project folder.</p>
+<div class="table-wrap"><table><thead><tr><th>Command</th><th>Does</th></tr></thead><tbody><tr><td><code>make setup</code></td><td>Install dependencies, tools and git hooks</td></tr><tr><td><code>make dev</code></td><td>API on <code>PORT</code> and web on <code>WEB_PORT</code></td></tr><tr><td><code>make db-up</code>, <code>migrate-up</code>, <code>migrate-down</code>, <code>migrate-new NAME=…</code></td><td>Database and migrations</td></tr><tr><td><code>make gen</code></td><td>sqlc and TypeScript API types from <code>openapi.yaml</code></td></tr><tr><td><code>make db-ddl</code>, <code>db-ddl-check</code></td><td>Dump the schema, fail if it differs from the migrated database</td></tr><tr><td><code>make lint</code>, <code>make test</code></td><td>Both sides</td></tr><tr><td><code>make docs-lint</code>, <code>docs-serve</code></td><td>Lint the OpenAPI file, browse it at <code>localhost:8081</code></td></tr><tr><td><code>make mockups-index</code></td><td>Rebuild <code>docs/design/mockups/INDEX.md</code></td></tr><tr><td><code>make doc-text</code>, <code>doc-shots</code></td><td>Read a running page as text, take user-doc screenshots</td></tr><tr><td><code>make verify</code></td><td>The definition-of-done gate. <code>STRICT=1</code> makes a skipped database check fail</td></tr><tr><td><code>make prod-build</code>, <code>prod-migrate</code>, <code>prod-up</code>, <code>prod-down</code>, <code>prod-logs</code>, <code>prod-ps</code></td><td>Release to pm2</td></tr></tbody></table></div>
+<h2 id="http-api">HTTP API<a class="anchor" href="#http-api" aria-label="Link to this section">#</a></h2>
+<p>The monitor is a client of this API. Write requests need the header <code>X-Swarm: 1</code>, and the Host header is checked. Behind a token, open <code>/?token=…</code> once.</p>
+<div class="table-wrap"><table><thead><tr><th>Method and path</th><th>Does</th></tr></thead><tbody><tr><td><code>GET /api/presets</code></td><td>The presets and their pipelines</td></tr><tr><td><code>GET /api/projects</code></td><td>Projects with counts, plus the agent CLI's state</td></tr><tr><td><code>POST /api/projects</code></td><td>Create a project. Body: <code>name</code>, <code>preset</code></td></tr><tr><td><code>GET /api/projects/{p}/state</code></td><td>Items, agents, goals, alerts and settings</td></tr><tr><td><code>GET /api/projects/{p}/events</code></td><td>Recent events (<code>?limit=</code>)</td></tr><tr><td><code>GET /api/projects/{p}/stream</code></td><td>Live events (server-sent events)</td></tr><tr><td><code>GET /api/projects/{p}/runs/{id}</code></td><td>One run</td></tr><tr><td><code>GET /api/projects/{p}/docs</code>, <code>/docs/file</code></td><td>The Docs tab's files</td></tr><tr><td><code>POST /api/projects/{p}/goals</code></td><td>Add a goal. Body: <code>text</code>, <code>mode</code></td></tr><tr><td><code>POST /api/projects/{p}/goals/{file}/retry</code></td><td>Retry a stuck goal</td></tr><tr><td><code>POST /api/projects/{p}/escalations/{id}/answer</code></td><td>Reply to an escalation</td></tr><tr><td><code>POST /api/projects/{p}/pause</code>, <code>/resume</code>, <code>/setup</code></td><td>Control a project</td></tr><tr><td><code>POST /api/projects/{p}/delete</code></td><td>Remove or purge</td></tr><tr><td><code>GET /api/notifications</code></td><td>The email list and SMTP state (never the password)</td></tr><tr><td><code>POST /api/notifications/subscribers</code></td><td>Add an address. Edit, delete and test are under <code>/subscribers/{id}</code></td></tr><tr><td><code>GET /api/browser</code>, <code>POST /api/browser/check</code></td><td>The headless browser's state, and a fresh check</td></tr></tbody></table></div>
+<nav class="pager" aria-label="Pages"><a class="prev" href="configuration.html"><span>Previous</span>Configuration</a><a class="next" href="extending.html"><span>Next</span>Extending</a></nav>
+</main>
+<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#hive-commands">Hive commands</a></li><li class="l2"><a href="#scheduler-flags">Scheduler flags</a></li><li class="l2"><a href="#project-commands">Project commands</a></li><li class="l2"><a href="#http-api">HTTP API</a></li></ul></aside>
+</div>
+<footer>Sabit Hive is made for <a href="https://sabitcommunity.org">Sabit</a>. These pages are built from <code>site/src</code> in the <a href="https://github.com/Zakcrust/sabit-hive">repository</a>. Screenshots are taken from a demo hive with made-up projects, using the hive's own browser MCP server.</footer>
+<script src="assets/search-index.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

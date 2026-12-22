@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The monitor | Sabit Hive</title>
+<meta name="description" content="A tour of the web monitor: what the header says, the board, the team, and every tab, with screenshots.">
+<meta property="og:title" content="The monitor | Sabit Hive">
+<meta property="og:description" content="A tour of the web monitor: what the header says, the board, the team, and every tab, with screenshots.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="doc">
+<a class="skip" href="#content">Skip to the content</a>
+<header class="top">
+  <button class="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">Menu</button>
+  <a class="brand" href="index.html">Sabit <span>Hive</span></a>
+  <span class="grow"></span>
+  <label class="sr" for="q">Search the docs</label>
+  <input id="q" type="search" placeholder="Search the docs" autocomplete="off">
+  <button class="theme" type="button" aria-label="Switch between light and dark">Theme</button>
+  <a class="gh" href="https://github.com/Zakcrust/sabit-hive">GitHub</a>
+</header>
+<div id="results" class="results" hidden></div>
+<div class="layout">
+<nav id="nav" aria-label="Documentation">
+<div class="group"><h2>Start here</h2><ul>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="concepts.html">How it works</a></li>
+</ul></div>
+<div class="group"><h2>Use it</h2><ul>
+<li><a href="monitor.html" aria-current="page">The monitor</a></li>
+<li><a href="goals-and-escalations.html">Goals and escalations</a></li>
+<li><a href="notifications.html">Email and Telegram</a></li>
+</ul></div>
+<div class="group"><h2>Teams</h2><ul>
+<li><a href="software-team.html">The software team</a></li>
+<li><a href="presets.html">Presets</a></li>
+<li><a href="thesis.html">Thesis in Word</a></li>
+<li><a href="migration.html">Legacy migration</a></li>
+<li><a href="fde.html">Forward-deployed engineering</a></li>
+</ul></div>
+<div class="group"><h2>Run it</h2><ul>
+<li><a href="browser.html">Headless browser</a></li>
+<li><a href="service.html">Run as a service</a></li>
+</ul></div>
+<div class="group"><h2>Reference</h2><ul>
+<li><a href="configuration.html">Configuration</a></li>
+<li><a href="commands.html">Commands and API</a></li>
+<li><a href="extending.html">Extending</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+</ul></div>
+</nav>
+<main id="content">
+<p class="eyebrow">Use it</p><h1>The monitor</h1><p class="lede">A tour of the web monitor: what the header says, the board, the team, and every tab, with screenshots.</p><p>The monitor is the page at <a href="http://127.0.0.1:7777">http://127.0.0.1:7777</a>. It is built to answer one question first: <strong>is anything waiting on me?</strong> Everything else is one click away. It works in light and dark, and it is compact on a phone. The screenshots here come from a demo hive with made-up projects.</p>
+<figure><a class="zoom" href="assets/img/monitor-board.png"><img src="assets/img/monitor-board.png" alt="The monitor: a status panel that says BL-004 needs a decision, the team on the left and the board on the right" loading="lazy"></a><figcaption>The monitor: a status panel that says BL-004 needs a decision, the team on the left and the board on the right</figcaption></figure>
+<h2 id="the-header">The header<a class="anchor" href="#the-header" aria-label="Link to this section">#</a></h2>
+<p>Left to right: the project switcher, a <strong>status pill</strong>, <strong>Pause</strong> or <strong>Resume</strong>, <strong>New goal</strong>, and <strong>More</strong>.</p>
+<div class="table-wrap"><table><thead><tr><th>Control</th><th>Does</th></tr></thead><tbody><tr><td>Project</td><td>Switch projects. A project that needs you says so in the list. With one project, its name is shown instead</td></tr><tr><td>Status pill</td><td><code>Working</code>, <code>3 agents working</code>, <code>Needs you</code>, <code>Paused</code>, <code>Setting up</code>, <code>Idle</code>, or <code>Reconnecting</code> when the page lost the server</td></tr><tr><td>Pause, Resume</td><td>Stop starting new work. A run in progress finishes</td></tr><tr><td>New goal</td><td>Describe what you want done. The one action you use most</td></tr><tr><td>More</td><td>New project, Manage this project, Email notifications, Check the browser, and a link to this documentation</td></tr></tbody></table></div>
+<figure><a class="zoom" href="assets/img/monitor-menu.png"><img src="assets/img/monitor-menu.png" alt="The More menu" loading="lazy"></a><figcaption>The More menu</figcaption></figure>
+<p>A small amber dot on <strong>More</strong> appears only when the <a href="browser.html">headless browser</a> fails its check.</p>
+<h2 id="the-status-panel">The status panel<a class="anchor" href="#the-status-panel" aria-label="Link to this section">#</a></h2>
+<p>Under the header, one sentence says where things stand and what to do about it. It changes colour with the situation: red when you must act, amber when the team is paused, blue when agents are working.</p>
+<ul><li><strong>"BL-004 needs your decision"</strong> with a <strong>Go to it</strong> button that scrolls to the card and puts the cursor in the reply box.</li><li><strong>"frontend is working"</strong> with the item it is on and how many items are done.</li><li><strong>"Setup failed"</strong>, <strong>"Agents are on hold"</strong>, <strong>"A goal could not be planned"</strong>, <strong>"Paused"</strong>, each with the button that fixes it (<strong>Retry setup</strong>, <strong>Retry</strong>, <strong>Resume</strong>).</li><li><strong>"Nothing here yet"</strong> in a new project, with a button to describe a goal.</li></ul>
+<p>On the right: a progress bar, how many items need you, are working and are up next, and the credits used today.</p>
+<h3 id="the-stage-strip">The stage strip<a class="anchor" href="#the-stage-strip" aria-label="Link to this section">#</a></h3>
+<p>The strip under the sentence has one segment per stage of the preset, with how many items sit there and one word: <code>needs you</code>, <code>in review</code>, <code>waiting</code> or <code>working</code>. Hover a stage to read what it means in plain words. Choose a stage to show only its items on the board, and choose it again to clear the filter.</p>
+<h2 id="the-board">The board<a class="anchor" href="#the-board" aria-label="Link to this section">#</a></h2>
+<p>The board is the home view. Every backlog item is a card, grouped by who has to act next.</p>
+<div class="table-wrap"><table><thead><tr><th>Lane</th><th>Holds</th></tr></thead><tbody><tr><td><strong>Needs you</strong></td><td>Items waiting for your decision. The reply box is on the card</td></tr><tr><td><strong>Working now</strong></td><td>An agent is on it</td></tr><tr><td><strong>Up next</strong></td><td>Queued, or waiting for an answer or a review</td></tr><tr><td><strong>Done</strong></td><td>Finished. It opens by itself when everything is done</td></tr></tbody></table></div>
+<p>Lanes with nothing in them are not shown. Each card shows the id and title, a plain status (<code>Queued</code>, <code>In progress</code>, <code>Waiting for an answer</code>, <code>Waiting for review</code>, <code>Needs you</code>), a stage bar with the step ("Build, step 4 of 8"), the owner, whether it is working now, the last handoff, and a <strong>History</strong> list of every handoff and question.</p>
+<figure><a class="zoom" href="assets/img/monitor-board-history.png"><img src="assets/img/monitor-board-history.png" alt="A card in Needs you with its reply box, next to a card being worked on" loading="lazy"></a><figcaption>A card in Needs you with its reply box, next to a card being worked on</figcaption></figure>
+<p>The page is not redrawn when new data arrives. Cards are updated in place, so a half-typed reply, an open History and your scroll position stay as they are.</p>
+<h3 id="replying">Replying<a class="anchor" href="#replying" aria-label="Link to this section">#</a></h3>
+<p>A card in <strong>Needs you</strong> shows why it is waiting. Type your answer and choose <strong>Send reply</strong>. For a mockup review the card has <strong>Open mockups</strong>, and the button reads <strong>Approve</strong> until you type a change, then <strong>Request changes</strong>. See <a href="goals-and-escalations.html">Goals and escalations</a>.</p>
+<h3 id="your-first-goal">Your first goal<a class="anchor" href="#your-first-goal" aria-label="Link to this section">#</a></h3>
+<p>In a project with no items the board shows a box: <strong>What should the team do?</strong> It has an example you can use, and three lines on what happens next.</p>
+<h2 id="the-team">The team<a class="anchor" href="#the-team" aria-label="Link to this section">#</a></h2>
+<p>The left column lists the agents of the project's preset and what each is doing. A working agent shows its mode and item. Choosing an agent opens <strong>Activity</strong> filtered to it. On a phone the team is folded behind <strong>Show</strong>.</p>
+<h2 id="activity">Activity<a class="anchor" href="#activity" aria-label="Link to this section">#</a></h2>
+<p>Every message, tool call and result, handoff, question, answer and escalation, live. It has three lists: <strong>Events</strong>, <strong>Tasks</strong> (one row per run) and <strong>Tool calls</strong>. Filter by agent, item or run, search, and flip the order. <strong>Follow</strong> keeps the newest event in view.</p>
+<figure><a class="zoom" href="assets/img/monitor-activity-tools.png"><img src="assets/img/monitor-activity-tools.png" alt="The Tool calls list: time, agent, item, run, tool, result and a View button" loading="lazy"></a><figcaption>The Tool calls list: time, agent, item, run, tool, result and a View button</figcaption></figure>
+<h2 id="interactions">Interactions<a class="anchor" href="#interactions" aria-label="Link to this section">#</a></h2>
+<p>A graph and a table of who handed work to or asked whom. It shows which roles carry the flow and where questions pile up. Choose an agent in the graph to narrow the table.</p>
+<figure><a class="zoom" href="assets/img/monitor-interactions.png"><img src="assets/img/monitor-interactions.png" alt="The Interactions graph" loading="lazy"></a><figcaption>The Interactions graph</figcaption></figure>
+<h2 id="decisions">Decisions<a class="anchor" href="#decisions" aria-label="Link to this section">#</a></h2>
+<p>The records in <code>docs/decisions/</code>. Read these to see what the team assumed on your behalf. Each shows its id and title, an <em>(assumption)</em> tag when it was a guess, who wrote it, the date and the file. To reverse a decision, add a goal.</p>
+<figure><a class="zoom" href="assets/img/monitor-decisions.png"><img src="assets/img/monitor-decisions.png" alt="The Decisions tab" loading="lazy"></a><figcaption>The Decisions tab</figcaption></figure>
+<h2 id="docs">Docs<a class="anchor" href="#docs" aria-label="Link to this section">#</a></h2>
+<p>Everything the team wrote, read-only and rendered in the page: requirements, a backlog board, the brief and design system, a mockup gallery, the ERD and other Mermaid diagrams, the API file, decisions, ADRs and user docs. Search filters by title or path. Mermaid is drawn by a bundled copy of the library in a sandboxed frame with no network access.</p>
+<figure><a class="zoom" href="assets/img/docs-erd.png"><img src="assets/img/docs-erd.png" alt="The Docs tab showing the ERD, drawn from a Mermaid diagram" loading="lazy"></a><figcaption>The Docs tab showing the ERD, drawn from a Mermaid diagram</figcaption></figure>
+<h3 id="mockup-gallery">Mockup gallery<a class="anchor" href="#mockup-gallery" aria-label="Link to this section">#</a></h3>
+<p>Every mockup as a thumbnail, with its status and requirement. Open one to review it.</p>
+<figure><a class="zoom" href="assets/img/docs-gallery.png"><img src="assets/img/docs-gallery.png" alt="The mockup gallery: three mockups with status and requirement" loading="lazy"></a><figcaption>The mockup gallery: three mockups with status and requirement</figcaption></figure>
+<h3 id="page-and-mockup-sizes">Page and mockup sizes<a class="anchor" href="#page-and-mockup-sizes" aria-label="Link to this section">#</a></h3>
+<p>An HTML page or mockup opens at an exact device size. <strong>360</strong>, <strong>768</strong> and <strong>1280</strong> lay the page out at that real width (and a device-like height), so its responsive layout is the one that device gets, and the frame is scaled down to fit the panel. <strong>All</strong> shows the three together (stacked when side by side would be too small). <strong>Width</strong> takes any size from 280 to 2560 px, <strong>Actual size</strong> shows 100% and scrolls, and <strong>Fit</strong> follows the panel.</p>
+<figure><a class="zoom" href="assets/img/viewer-all.png"><img src="assets/img/viewer-all.png" alt="A mockup at 360, 768 and 1280 px stacked in the viewer" loading="lazy"></a><figcaption>A mockup at 360, 768 and 1280 px stacked in the viewer</figcaption></figure>
+<h2 id="files-and-output">Files and Output<a class="anchor" href="#files-and-output" aria-label="Link to this section">#</a></h2>
+<p>Presets with uploads or outputs add two tabs. <strong>Files</strong> takes your files into the project, with progress and checks. <strong>Output</strong> lists what the team produced, with a download and a preview for each file. See <a href="thesis.html">Thesis</a>.</p>
+<h2 id="dialogs">Dialogs<a class="anchor" href="#dialogs" aria-label="Link to this section">#</a></h2>
+<p><strong>New goal</strong> asks what the team should do, with the kinds of goal explained in place and an example for the project's kind of team.</p>
+<figure><a class="zoom" href="assets/img/dialog-goal.png"><img src="assets/img/dialog-goal.png" alt="The New goal dialog with the goal kinds explained" loading="lazy"></a><figcaption>The New goal dialog with the goal kinds explained</figcaption></figure>
+<p><strong>New project</strong> has the name rules next to the field and the kinds of team as cards with a description.</p>
+<figure><a class="zoom" href="assets/img/dialog-new-project.png"><img src="assets/img/dialog-new-project.png" alt="The New project dialog with the kinds of team" loading="lazy"></a><figcaption>The New project dialog with the kinds of team</figcaption></figure>
+<p><strong>Manage this project</strong> removes it from the monitor (the folder and database stay) or purges it (drops the database and deletes the folder). Both ask you to type the project name.</p>
+<figure><a class="zoom" href="assets/img/dialog-manage.png"><img src="assets/img/dialog-manage.png" alt="The Manage dialog: Remove or Purge, with a typed confirmation" loading="lazy"></a><figcaption>The Manage dialog: Remove or Purge, with a typed confirmation</figcaption></figure>
+<h2 id="on-a-phone">On a phone<a class="anchor" href="#on-a-phone" aria-label="Link to this section">#</a></h2>
+<p>The header keeps the project, <strong>New goal</strong> and <strong>More</strong>. The team is folded, the status panel is shorter, the lanes stack and cards are full width. <strong>Pause</strong> moves into <strong>More</strong>.</p>
+<figure><a class="zoom" href="assets/img/monitor-mobile.png"><img src="assets/img/monitor-mobile.png" alt="The board on a 390 pixel wide screen" loading="lazy"></a><figcaption>The board on a 390 pixel wide screen</figcaption></figure>
+<h2 id="dark-mode">Dark mode<a class="anchor" href="#dark-mode" aria-label="Link to this section">#</a></h2>
+<p>The monitor follows the system colour scheme.</p>
+<figure><a class="zoom" href="assets/img/monitor-board-dark.png"><img src="assets/img/monitor-board-dark.png" alt="The board in dark mode" loading="lazy"></a><figcaption>The board in dark mode</figcaption></figure>
+<h2 id="monitor-only-mode">Monitor-only mode<a class="anchor" href="#monitor-only-mode" aria-label="Link to this section">#</a></h2>
+<p><code>make hive-monitor</code> reads every project's backlog and event log and starts no agents and no Telegram bot. Use it to look at a project, or to put the monitor on another machine that shares the project folders. The header has no Pause or New goal, and the email list is read-only.</p>
+<nav class="pager" aria-label="Pages"><a class="prev" href="concepts.html"><span>Previous</span>How it works</a><a class="next" href="goals-and-escalations.html"><span>Next</span>Goals and escalations</a></nav>
+</main>
+<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#the-header">The header</a></li><li class="l2"><a href="#the-status-panel">The status panel</a></li><li class="l3"><a href="#the-stage-strip">The stage strip</a></li><li class="l2"><a href="#the-board">The board</a></li><li class="l3"><a href="#replying">Replying</a></li><li class="l3"><a href="#your-first-goal">Your first goal</a></li><li class="l2"><a href="#the-team">The team</a></li><li class="l2"><a href="#activity">Activity</a></li><li class="l2"><a href="#interactions">Interactions</a></li><li class="l2"><a href="#decisions">Decisions</a></li><li class="l2"><a href="#docs">Docs</a></li><li class="l3"><a href="#mockup-gallery">Mockup gallery</a></li><li class="l3"><a href="#page-and-mockup-sizes">Page and mockup sizes</a></li><li class="l2"><a href="#files-and-output">Files and Output</a></li><li class="l2"><a href="#dialogs">Dialogs</a></li><li class="l2"><a href="#on-a-phone">On a phone</a></li><li class="l2"><a href="#dark-mode">Dark mode</a></li><li class="l2"><a href="#monitor-only-mode">Monitor-only mode</a></li></ul></aside>
+</div>
+<footer>Sabit Hive is made for <a href="https://sabitcommunity.org">Sabit</a>. These pages are built from <code>site/src</code> in the <a href="https://github.com/Zakcrust/sabit-hive">repository</a>. Screenshots are taken from a demo hive with made-up projects, using the hive's own browser MCP server.</footer>
+<script src="assets/search-index.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

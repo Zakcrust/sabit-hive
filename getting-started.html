@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting started | Sabit Hive</title>
+<meta name="description" content="What you need, how to start the hive, and how to run your first project and goal.">
+<meta property="og:title" content="Getting started | Sabit Hive">
+<meta property="og:description" content="What you need, how to start the hive, and how to run your first project and goal.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="doc">
+<a class="skip" href="#content">Skip to the content</a>
+<header class="top">
+  <button class="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">Menu</button>
+  <a class="brand" href="index.html">Sabit <span>Hive</span></a>
+  <span class="grow"></span>
+  <label class="sr" for="q">Search the docs</label>
+  <input id="q" type="search" placeholder="Search the docs" autocomplete="off">
+  <button class="theme" type="button" aria-label="Switch between light and dark">Theme</button>
+  <a class="gh" href="https://github.com/Zakcrust/sabit-hive">GitHub</a>
+</header>
+<div id="results" class="results" hidden></div>
+<div class="layout">
+<nav id="nav" aria-label="Documentation">
+<div class="group"><h2>Start here</h2><ul>
+<li><a href="getting-started.html" aria-current="page">Getting started</a></li>
+<li><a href="concepts.html">How it works</a></li>
+</ul></div>
+<div class="group"><h2>Use it</h2><ul>
+<li><a href="monitor.html">The monitor</a></li>
+<li><a href="goals-and-escalations.html">Goals and escalations</a></li>
+<li><a href="notifications.html">Email and Telegram</a></li>
+</ul></div>
+<div class="group"><h2>Teams</h2><ul>
+<li><a href="software-team.html">The software team</a></li>
+<li><a href="presets.html">Presets</a></li>
+<li><a href="thesis.html">Thesis in Word</a></li>
+<li><a href="migration.html">Legacy migration</a></li>
+<li><a href="fde.html">Forward-deployed engineering</a></li>
+</ul></div>
+<div class="group"><h2>Run it</h2><ul>
+<li><a href="browser.html">Headless browser</a></li>
+<li><a href="service.html">Run as a service</a></li>
+</ul></div>
+<div class="group"><h2>Reference</h2><ul>
+<li><a href="configuration.html">Configuration</a></li>
+<li><a href="commands.html">Commands and API</a></li>
+<li><a href="extending.html">Extending</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+</ul></div>
+</nav>
+<main id="content">
+<p class="eyebrow">Start here</p><h1>Getting started</h1><p class="lede">What you need, how to start the hive, and how to run your first project and goal.</p><h2 id="what-you-need">What you need<a class="anchor" href="#what-you-need" aria-label="Link to this section">#</a></h2>
+<ul><li>An agent CLI: <a href="https://kiro.dev">Kiro CLI</a> 3.x (<code>kiro-cli login</code>) or <a href="https://antigravity.google">Antigravity CLI</a> (<code>agy</code>, authenticated). Set <code>SWARM_RUNNER=auto|agy|kiro</code> (or <code>--runner</code>). If the binary is not on <code>PATH</code>, set <code>SWARM_KIRO_BIN</code> or <code>SWARM_AGY_BIN</code>.</li><li>Go 1.23 or newer, for the scheduler.</li><li>For the software presets: Go 1.24, Node.js 22, npm and Docker, because the agents build and test a real application.</li><li><code>make</code>, <code>git</code> and <code>python3</code>.</li></ul>
+<aside class="callout note"><strong class="label">Note</strong><p>Agents spend your CLI quota. Set <code>maxCredits</code> in <code>swarm.config.json</code> before you leave a hive unattended. See <a href="configuration.html">Configuration</a>.</p></aside>
+<h2 id="start-the-hive">Start the hive<a class="anchor" href="#start-the-hive" aria-label="Link to this section">#</a></h2>
+<pre class="code"><code data-lang="bash">git clone https://github.com/Zakcrust/sabit-hive
+cd sabit-hive
+make hive</code></pre>
+<p><code>make hive</code> starts the scheduler and the monitor on <a href="http://127.0.0.1:7777">http://127.0.0.1:7777</a>. The hive creates <code>~/sabit-hive-project</code> for your projects on first start. Projects live outside the repository, so rebuilding or updating the hive never touches them.</p>
+<p>To run the hive in the background and start it at login, see <a href="service.html">Run as a service</a>.</p>
+<h2 id="create-a-project">Create a project<a class="anchor" href="#create-a-project" aria-label="Link to this section">#</a></h2>
+<ol><li>Open <a href="http://127.0.0.1:7777">http://127.0.0.1:7777</a>.</li><li>Choose <strong>New project</strong>, type a name and pick a preset. A name is 3 to 32 characters: lowercase letters, digits and hyphens, starting with a letter.</li></ol>
+<figure><a class="zoom" href="assets/img/dialog-new-project.png"><img src="assets/img/dialog-new-project.png" alt="The New project dialog with a name and the preset list" loading="lazy"></a><figcaption>The New project dialog with a name and the preset list</figcaption></figure>
+<p>The hive copies the preset's template into <code>~/sabit-hive-project/&lt;name&gt;</code>, gives the project its own git repository, ports and (for software presets) a database in a shared PostgreSQL container, and runs the preset's setup commands. The project is paused while it sets up and resumes when setup passes. If a setup step fails, the project stays paused with a <strong>Retry setup</strong> button and the output in the feed.</p>
+<h2 id="add-a-goal">Add a goal<a class="anchor" href="#add-a-goal" aria-label="Link to this section">#</a></h2>
+<p>Choose <strong>New goal</strong>, pick a pipeline, and describe what you want in plain words. For the software preset:</p>
+<ul><li><strong>spec</strong> (the default) is for features and anything that changes a contract. The product owner plans it into backlog items that run the whole lifecycle.</li><li><strong>patch</strong> is for a bug fix or a small change, such as moving a button. It runs build, verify and done, with no requirement or mockup.</li></ul>
+<p>Good goals name the user, the outcome and any hard constraint. For example:</p>
+<aside class="callout note"><p>A small web shop for a neighbourhood bakery. Customers browse today's bread, choose a pickup slot and pay by QRIS or bank transfer. The baker sees what to bake for tomorrow. Friendly, warm look.</p></aside>
+<h2 id="watch-then-answer-when-asked">Watch, then answer when asked<a class="anchor" href="#watch-then-answer-when-asked" aria-label="Link to this section">#</a></h2>
+<p>Open the <strong>Board</strong>. Nothing else is needed until the header pill says <strong>Needs you</strong> and the panel under it asks for a decision. That happens in the cases listed in <a href="goals-and-escalations.html">Goals and escalations</a>. The first one you will meet is the mockup review: every finished set of mockups waits for you before the item moves on.</p>
+<figure><a class="zoom" href="assets/img/monitor-board.png"><img src="assets/img/monitor-board.png" alt="The status panel asking for a mockup review, and the card with its reply box" loading="lazy"></a><figcaption>The status panel asking for a mockup review, and the card with its reply box</figcaption></figure>
+<p>Choose <strong>Go to it</strong>, then <strong>Open mockups</strong> to see them at real device sizes. Choose <strong>Approve</strong>, or type the changes you want and choose <strong>Request changes</strong>.</p>
+<h2 id="where-things-are">Where things are<a class="anchor" href="#where-things-are" aria-label="Link to this section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>What</th><th>Where</th></tr></thead><tbody><tr><td>The hive's settings</td><td><code>swarm.config.json</code> in the repository, and <code>~/.config/sabit-hive/env</code> for the service</td></tr><tr><td>A project</td><td><code>~/sabit-hive-project/&lt;name&gt;</code></td></tr><tr><td>A project's backlog</td><td><code>docs/backlog/BL-###-slug.md</code></td></tr><tr><td>Your goals</td><td><code>docs/backlog/goals/</code></td></tr><tr><td>What the team assumed</td><td><code>docs/decisions/</code></td></tr><tr><td>The event log</td><td><code>.swarm/events.jsonl</code> in the project (git-ignored)</td></tr><tr><td>The service log (Linux)</td><td><code>~/.local/state/sabit-hive/hive.log</code></td></tr></tbody></table></div>
+<p>Next: read <a href="concepts.html">How it works</a>, then tour <a href="monitor.html">the monitor</a>.</p>
+<nav class="pager" aria-label="Pages"><span></span><a class="next" href="concepts.html"><span>Next</span>How it works</a></nav>
+</main>
+<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#what-you-need">What you need</a></li><li class="l2"><a href="#start-the-hive">Start the hive</a></li><li class="l2"><a href="#create-a-project">Create a project</a></li><li class="l2"><a href="#add-a-goal">Add a goal</a></li><li class="l2"><a href="#watch-then-answer-when-asked">Watch, then answer when asked</a></li><li class="l2"><a href="#where-things-are">Where things are</a></li></ul></aside>
+</div>
+<footer>Sabit Hive is made for <a href="https://sabitcommunity.org">Sabit</a>. These pages are built from <code>site/src</code> in the <a href="https://github.com/Zakcrust/sabit-hive">repository</a>. Screenshots are taken from a demo hive with made-up projects, using the hive's own browser MCP server.</footer>
+<script src="assets/search-index.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

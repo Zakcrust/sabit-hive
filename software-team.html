@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The software team | Sabit Hive</title>
+<meta name="description" content="The nine agents of the software-engineering preset, what each may write, and the lifecycle an item follows.">
+<meta property="og:title" content="The software team | Sabit Hive">
+<meta property="og:description" content="The nine agents of the software-engineering preset, what each may write, and the lifecycle an item follows.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="doc">
+<a class="skip" href="#content">Skip to the content</a>
+<header class="top">
+  <button class="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">Menu</button>
+  <a class="brand" href="index.html">Sabit <span>Hive</span></a>
+  <span class="grow"></span>
+  <label class="sr" for="q">Search the docs</label>
+  <input id="q" type="search" placeholder="Search the docs" autocomplete="off">
+  <button class="theme" type="button" aria-label="Switch between light and dark">Theme</button>
+  <a class="gh" href="https://github.com/Zakcrust/sabit-hive">GitHub</a>
+</header>
+<div id="results" class="results" hidden></div>
+<div class="layout">
+<nav id="nav" aria-label="Documentation">
+<div class="group"><h2>Start here</h2><ul>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="concepts.html">How it works</a></li>
+</ul></div>
+<div class="group"><h2>Use it</h2><ul>
+<li><a href="monitor.html">The monitor</a></li>
+<li><a href="goals-and-escalations.html">Goals and escalations</a></li>
+<li><a href="notifications.html">Email and Telegram</a></li>
+</ul></div>
+<div class="group"><h2>Teams</h2><ul>
+<li><a href="software-team.html" aria-current="page">The software team</a></li>
+<li><a href="presets.html">Presets</a></li>
+<li><a href="thesis.html">Thesis in Word</a></li>
+<li><a href="migration.html">Legacy migration</a></li>
+<li><a href="fde.html">Forward-deployed engineering</a></li>
+</ul></div>
+<div class="group"><h2>Run it</h2><ul>
+<li><a href="browser.html">Headless browser</a></li>
+<li><a href="service.html">Run as a service</a></li>
+</ul></div>
+<div class="group"><h2>Reference</h2><ul>
+<li><a href="configuration.html">Configuration</a></li>
+<li><a href="commands.html">Commands and API</a></li>
+<li><a href="extending.html">Extending</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+</ul></div>
+</nav>
+<main id="content">
+<p class="eyebrow">Teams</p><h1>The software team</h1><p class="lede">The nine agents of the software-engineering preset, what each may write, and the lifecycle an item follows.</p><p>The default preset, <code>software-engineering</code>, builds a Go and SvelteKit application with nine agents. It is spec-first: every item has a requirement with numbered acceptance criteria before anything is designed or coded, and every criterion is traced to a test.</p>
+<h2 id="the-agents">The agents<a class="anchor" href="#the-agents" aria-label="Link to this section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>Agent</th><th>Does</th><th>Writes only to</th></tr></thead><tbody><tr><td><code>swarm-po</code></td><td>Plans goals, routes questions, approves each stage for you, escalates</td><td><code>docs/backlog/</code>, <code>docs/decisions/</code>, status lines of reviewed docs</td></tr><tr><td><code>swarm-ba</code></td><td>A requirement with numbered acceptance criteria</td><td><code>docs/requirements/</code></td></tr><tr><td><code>swarm-ux</code></td><td><code>DESIGN.md</code> direction and HTML mockups at 360, 768 and 1280 px</td><td><code>DESIGN.md</code>, <code>docs/design/</code></td></tr><tr><td><code>swarm-architect</code></td><td>ERD, migrations, diagrams, the OpenAPI contract, ADRs</td><td><code>docs/api</code>, <code>docs/database</code>, <code>docs/diagrams</code>, <code>docs/adr</code>, <code>backend/db/migrations</code></td></tr><tr><td><code>swarm-backend</code></td><td>Go code, tests first</td><td><code>backend/</code> (not migrations)</td></tr><tr><td><code>swarm-frontend</code></td><td>Svelte code from the mockups and the generated API types</td><td><code>frontend/</code> (not <code>schema.d.ts</code>)</td></tr><tr><td><code>swarm-qa</code></td><td>Independent verification, traceability, UAT evidence. Never fixes product code</td><td><code>docs/backlog/reports/</code>, test files</td></tr><tr><td><code>swarm-tech-writer</code></td><td>Handbook, tutorials, FAQ, release notes, checked against a running build</td><td><code>docs/user/</code></td></tr><tr><td><code>swarm-master</code></td><td>Carries out your reply to an escalation: deploy, migration, environment fix, credentials into <code>.env*</code>. Never force-pushes or deletes volumes</td><td>the backlog item, <code>docs/decisions/</code>, <code>.env</code>, <code>.env.uat</code>, <code>.env.prod</code></td></tr></tbody></table></div>
+<p>Four of them (<code>swarm-ux</code>, <code>swarm-frontend</code>, <code>swarm-qa</code>, <code>swarm-tech-writer</code>) can also use the hive's <a href="browser.html">headless browser</a> to look at a page.</p>
+<h2 id="the-lifecycle-of-an-item">The lifecycle of an item<a class="anchor" href="#the-lifecycle-of-an-item" aria-label="Link to this section">#</a></h2>
+<pre class="code"><code>spec ─ba─▶ review ─po─▶ mockup ─ux─▶ review ─po─▶ api ─architect─▶ build ─backend─▶ ─frontend─▶
+verify ─qa─▶ uat review ─po─▶ userdocs ─tech-writer─▶ review ─po─▶ done</code></pre>
+<div class="table-wrap"><table><thead><tr><th>Stage</th><th>What is produced</th><th>Gate</th></tr></thead><tbody><tr><td>spec</td><td><code>docs/requirements/REQ-###-*.md</code> with Given/When/Then criteria and named operations</td><td>PO reads every criterion</td></tr><tr><td>mockup</td><td><code>docs/design/mockups/MK-###-*/index.html</code> with its states, notes and design research</td><td><strong>You</strong> review it (E8)</td></tr><tr><td>api</td><td>The OpenAPI operation, ERD, migration (up, down, up) and sequence diagram</td><td><code>make docs-lint</code></td></tr><tr><td>build</td><td>Backend then frontend, tests first. Generated API types are never edited by hand</td><td>tests, antislop gates</td></tr><tr><td>verify</td><td>QA runs <code>make verify STRICT=1</code> and checks traceability and UI evidence</td><td>PASS or back to the owner of the cause</td></tr><tr><td>uat</td><td>PO signs off for you after reading the evidence</td><td>PO</td></tr><tr><td>userdocs</td><td><code>docs/user/</code> handbook, tutorials, FAQ, release notes, checked against a running build</td><td>PO</td></tr></tbody></table></div>
+<p><code>mockup</code> is skipped when the requirement waives mockups. A failed <code>verify</code> sends the item back to the stage that owns the cause. <code>make trace-check</code> fails when a requirement is not linked to its mockups, operations and tests.</p>
+<figure><a class="zoom" href="assets/img/docs-requirement.png"><img src="assets/img/docs-requirement.png" alt="The requirement a business analyst wrote, as shown in the Docs tab" loading="lazy"></a><figcaption>The requirement a business analyst wrote, as shown in the Docs tab</figcaption></figure>
+<h2 id="patch-goals">Patch goals<a class="anchor" href="#patch-goals" aria-label="Link to this section">#</a></h2>
+<p>A goal with mode <code>patch</code> is for a bug fix or a small tweak. The scheduler writes one item (<code>kind: patch</code>, size S, stage <code>build</code>) without running an agent. It goes build, then verify, then done.</p>
+<ul><li>The developer is <code>swarm-frontend</code> unless the goal text has more backend words (api, endpoint, sql, migration) than frontend words.</li><li>There is no requirement, mockup, ADR, UAT or user doc. The item cites the existing requirement, mockup and operation it touches. A bug fix still gets a failing test first.</li><li>QA still runs <code>make verify STRICT=1</code> and closes the item. There is no PO approval.</li><li>A patch must not change <code>openapi.yaml</code>, add a migration, change auth, or add a screen or endpoint. If it needs to, the developer sets the item blocked with a question that starts <code>needs spec mode:</code> and the PO promotes it to a spec item.</li></ul>
+<h2 id="the-template">The template<a class="anchor" href="#the-template" aria-label="Link to this section">#</a></h2>
+<p>The preset's template is a spec-first Go and SvelteKit application. A project gets its own PostgreSQL database and role in one shared container (<code>sabit-hive-postgres</code>), ports from 8100 (API) and 5200 (web), and a <code>.env</code> with a generated password. Run it with <code>make dev</code> inside the project folder. The API listens on <code>PORT</code> and the web app on <code>WEB_PORT</code>, so projects can run side by side.</p>
+<aside class="callout note"><strong class="label">Note</strong><p>Agents run headless and cannot start a command that does not exit. Verification uses finite <code>make</code> targets. A server for a human to look at is started by you.</p></aside>
+<nav class="pager" aria-label="Pages"><a class="prev" href="notifications.html"><span>Previous</span>Email and Telegram</a><a class="next" href="presets.html"><span>Next</span>Presets</a></nav>
+</main>
+<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#the-agents">The agents</a></li><li class="l2"><a href="#the-lifecycle-of-an-item">The lifecycle of an item</a></li><li class="l2"><a href="#patch-goals">Patch goals</a></li><li class="l2"><a href="#the-template">The template</a></li></ul></aside>
+</div>
+<footer>Sabit Hive is made for <a href="https://sabitcommunity.org">Sabit</a>. These pages are built from <code>site/src</code> in the <a href="https://github.com/Zakcrust/sabit-hive">repository</a>. Screenshots are taken from a demo hive with made-up projects, using the hive's own browser MCP server.</footer>
+<script src="assets/search-index.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

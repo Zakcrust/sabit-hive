@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Troubleshooting | Sabit Hive</title>
+<meta name="description" content="Symptoms, likely causes and fixes, and the known limits.">
+<meta property="og:title" content="Troubleshooting | Sabit Hive">
+<meta property="og:description" content="Symptoms, likely causes and fixes, and the known limits.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="doc">
+<a class="skip" href="#content">Skip to the content</a>
+<header class="top">
+  <button class="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">Menu</button>
+  <a class="brand" href="index.html">Sabit <span>Hive</span></a>
+  <span class="grow"></span>
+  <label class="sr" for="q">Search the docs</label>
+  <input id="q" type="search" placeholder="Search the docs" autocomplete="off">
+  <button class="theme" type="button" aria-label="Switch between light and dark">Theme</button>
+  <a class="gh" href="https://github.com/Zakcrust/sabit-hive">GitHub</a>
+</header>
+<div id="results" class="results" hidden></div>
+<div class="layout">
+<nav id="nav" aria-label="Documentation">
+<div class="group"><h2>Start here</h2><ul>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="concepts.html">How it works</a></li>
+</ul></div>
+<div class="group"><h2>Use it</h2><ul>
+<li><a href="monitor.html">The monitor</a></li>
+<li><a href="goals-and-escalations.html">Goals and escalations</a></li>
+<li><a href="notifications.html">Email and Telegram</a></li>
+</ul></div>
+<div class="group"><h2>Teams</h2><ul>
+<li><a href="software-team.html">The software team</a></li>
+<li><a href="presets.html">Presets</a></li>
+<li><a href="thesis.html">Thesis in Word</a></li>
+<li><a href="migration.html">Legacy migration</a></li>
+<li><a href="fde.html">Forward-deployed engineering</a></li>
+</ul></div>
+<div class="group"><h2>Run it</h2><ul>
+<li><a href="browser.html">Headless browser</a></li>
+<li><a href="service.html">Run as a service</a></li>
+</ul></div>
+<div class="group"><h2>Reference</h2><ul>
+<li><a href="configuration.html">Configuration</a></li>
+<li><a href="commands.html">Commands and API</a></li>
+<li><a href="extending.html">Extending</a></li>
+<li><a href="troubleshooting.html" aria-current="page">Troubleshooting</a></li>
+</ul></div>
+</nav>
+<main id="content">
+<p class="eyebrow">Reference</p><h1>Troubleshooting</h1><p class="lede">Symptoms, likely causes and fixes, and the known limits.</p><div class="table-wrap"><table><thead><tr><th>Symptom</th><th>Likely cause and fix</th></tr></thead><tbody><tr><td>Nothing starts</td><td>The agent CLI is not authenticated or not on <code>PATH</code>. Run <code>kiro-cli login</code> (or <code>agy</code>), and set <code>SWARM_KIRO_BIN</code> or <code>SWARM_AGY_BIN</code> if needed</td></tr><tr><td>Kiro fails with <code>Mode &#x27;swarm-*&#x27; not found</code>, or the monitor says the CLI "does not support --output-format and --trust-workspace"</td><td>The installed <code>kiro-cli</code> is older than 3.x. Run <code>kiro-cli update</code>, or switch to <code>SWARM_RUNNER=agy</code>. Agents resume by themselves once it is updated</td></tr><tr><td>An agent says it has no write, edit or shell tools</td><td>Check that the agent's definition lists its <code>tools</code></td></tr><tr><td>An item is escalated with E5</td><td>Three runs changed nothing. Read the item's last handoff row and the feed, fix the cause, then reply in the card on the Board</td></tr><tr><td>"Goal ... was not planned"</td><td>The PO could not plan it. Read the feed, then press <strong>Retry</strong></td></tr><tr><td>QA reports <code>db-ddl-check</code> failed</td><td>The database is down. Run <code>make db-up migrate-up</code> in the project</td></tr><tr><td>Port 7777 is in use</td><td>Run the scheduler directly with another <code>--addr</code></td></tr><tr><td>The monitor shows "Server unreachable"</td><td>The scheduler stopped. Restart <code>make hive</code>. Items on disk are intact</td></tr><tr><td>A new project stays paused</td><td>Setup failed. Read the output in the feed, fix it, then press <strong>Retry setup</strong></td></tr><tr><td>A large upload fails with HTTP 413</td><td>The nginx config is older than the upload location. Copy <code>infra/nginx/*.conf</code> again and reload nginx</td></tr><tr><td>An amber dot on <strong>More</strong>, or "Not ready" next to Check the browser</td><td>No Chromium was found or its dependencies are missing. Run <code>make browser-setup</code>, then <code>make browser-check</code>. Set <code>BROWSER_MCP_CHROMIUM</code> to a binary if needed</td></tr><tr><td><code>playwright install</code> says "does not support chromium on ubuntu20.04"</td><td>Playwright refuses that OS. Do not install its browsers. Set <code>PW_CHROMIUM_PATH</code> in the project's <code>.env</code> to an installed Chromium</td></tr><tr><td>e2e tests say "Executable doesn't exist ... chromium_headless_shell"</td><td>The project's Playwright wants a revision that is not installed. Set <code>PW_CHROMIUM_PATH</code> to a binary that is</td></tr><tr><td>Browsers are killed at random during tests</td><td>Memory. Parallel Chromium instances plus a build exhaust small hosts, and the kernel kills one. Use one worker and one retry</td></tr><tr><td>The email list is read-only</td><td>The shared database is unreachable. Start it with <code>make db-up</code> in any project, then <strong>Check database</strong></td></tr><tr><td>Mail is not sent</td><td><code>SWARM_SMTP_HOST</code> and <code>SWARM_SMTP_FROM</code> are not set. Check with <code>go run . --email-test</code> in <code>tools/swarm</code></td></tr></tbody></table></div>
+<h2 id="known-limits">Known limits<a class="anchor" href="#known-limits" aria-label="Link to this section">#</a></h2>
+<ul><li>The scheduler and monitor are tested against fake <code>agy</code> and <code>kiro-cli</code> runners, and initial real runs were observed. A full goal through every stage on real agents has not been run.</li><li>The presets other than <code>software-engineering</code> were tested with their own tool tests and fake runners. No goal has gone through their real agents end to end yet.</li><li>The <code>.docx</code> preview approximates Word. Open a finished file in Word and press Ctrl+A, then F9, before you submit it.</li><li><code>parallel</code> above 1 is untested.</li><li>The monitor was checked in Chrome only, with automated accessibility tests (axe-core) and no screen-reader pass.</li><li>The headless browser supports the <code>kiro</code> runner only.</li><li>Autonomy removes your approvals, not the checks: the PO reviews files and QA verifies independently. Read <code>docs/decisions/</code> for the assumptions the team made.</li></ul>
+<h2 id="credits-and-licenses">Credits and licenses<a class="anchor" href="#credits-and-licenses" aria-label="Link to this section">#</a></h2>
+<p>Sabit colours, fonts and radius come from sabitcommunity.org. Plus Jakarta Sans and Inter are bundled under the SIL Open Font License. The antislop skills in <code>.agents/skills/</code> are MIT licensed. The forward-deployed preset adapts <a href="https://github.com/Harrypatria/senior-fde">senior-fde</a> (MIT).</p>
+<nav class="pager" aria-label="Pages"><a class="prev" href="extending.html"><span>Previous</span>Extending</a></nav>
+</main>
+<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#known-limits">Known limits</a></li><li class="l2"><a href="#credits-and-licenses">Credits and licenses</a></li></ul></aside>
+</div>
+<footer>Sabit Hive is made for <a href="https://sabitcommunity.org">Sabit</a>. These pages are built from <code>site/src</code> in the <a href="https://github.com/Zakcrust/sabit-hive">repository</a>. Screenshots are taken from a demo hive with made-up projects, using the hive's own browser MCP server.</footer>
+<script src="assets/search-index.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

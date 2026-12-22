@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Email and Telegram | Sabit Hive</title>
+<meta name="description" content="Get told when a project needs a decision. Manage who gets email in the monitor and drive the hive from Telegram.">
+<meta property="og:title" content="Email and Telegram | Sabit Hive">
+<meta property="og:description" content="Get told when a project needs a decision. Manage who gets email in the monitor and drive the hive from Telegram.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="doc">
+<a class="skip" href="#content">Skip to the content</a>
+<header class="top">
+  <button class="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">Menu</button>
+  <a class="brand" href="index.html">Sabit <span>Hive</span></a>
+  <span class="grow"></span>
+  <label class="sr" for="q">Search the docs</label>
+  <input id="q" type="search" placeholder="Search the docs" autocomplete="off">
+  <button class="theme" type="button" aria-label="Switch between light and dark">Theme</button>
+  <a class="gh" href="https://github.com/Zakcrust/sabit-hive">GitHub</a>
+</header>
+<div id="results" class="results" hidden></div>
+<div class="layout">
+<nav id="nav" aria-label="Documentation">
+<div class="group"><h2>Start here</h2><ul>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="concepts.html">How it works</a></li>
+</ul></div>
+<div class="group"><h2>Use it</h2><ul>
+<li><a href="monitor.html">The monitor</a></li>
+<li><a href="goals-and-escalations.html">Goals and escalations</a></li>
+<li><a href="notifications.html" aria-current="page">Email and Telegram</a></li>
+</ul></div>
+<div class="group"><h2>Teams</h2><ul>
+<li><a href="software-team.html">The software team</a></li>
+<li><a href="presets.html">Presets</a></li>
+<li><a href="thesis.html">Thesis in Word</a></li>
+<li><a href="migration.html">Legacy migration</a></li>
+<li><a href="fde.html">Forward-deployed engineering</a></li>
+</ul></div>
+<div class="group"><h2>Run it</h2><ul>
+<li><a href="browser.html">Headless browser</a></li>
+<li><a href="service.html">Run as a service</a></li>
+</ul></div>
+<div class="group"><h2>Reference</h2><ul>
+<li><a href="configuration.html">Configuration</a></li>
+<li><a href="commands.html">Commands and API</a></li>
+<li><a href="extending.html">Extending</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+</ul></div>
+</nav>
+<main id="content">
+<p class="eyebrow">Use it</p><h1>Email and Telegram</h1><p class="lede">Get told when a project needs a decision. Manage who gets email in the monitor and drive the hive from Telegram.</p><h2 id="email">Email<a class="anchor" href="#email" aria-label="Link to this section">#</a></h2>
+<p>The hive emails people when a project needs a decision: an escalation, or a pause with an E-code. Who gets the mail is managed in the monitor, not in a file.</p>
+<figure><a class="zoom" href="assets/img/dialog-notifications.png"><img src="assets/img/dialog-notifications.png" alt="The Notifications dialog: three addresses, each with a switch and a scope" loading="lazy"></a><figcaption>The Notifications dialog: three addresses, each with a switch and a scope</figcaption></figure>
+<p>Open <strong>Notifications</strong> in the header. For each address you can <strong>Edit</strong>, switch it on or off, <strong>Send test</strong> and <strong>Remove</strong>. When you add an address, choose its scope:</p>
+<ul><li><strong>All projects</strong> (the default), including projects you create later.</li><li><strong>Only these projects</strong>, which you tick.</li></ul>
+<p>The list is stored in the shared PostgreSQL, in the database <code>sabit_hive</code> next to the projects' databases. A saved copy (<code>~/.config/sabit-hive/subscribers.json</code>) means mail still goes out while the database is down. If the database is unreachable the dialog says so, and the list is read-only until it is back (use <strong>Check database</strong> to retry).</p>
+<h3 id="turning-sending-on">Turning sending on<a class="anchor" href="#turning-sending-on" aria-label="Link to this section">#</a></h3>
+<p>The dialog shows a warning, "Email sending is not set up", until the hive has an SMTP login. Put these in <code>~/.config/sabit-hive/env</code> (for the service) or in the environment, then restart:</p>
+<div class="table-wrap"><table><thead><tr><th>Variable</th><th>Meaning</th></tr></thead><tbody><tr><td><code>SWARM_SMTP_HOST</code></td><td>SMTP server</td></tr><tr><td><code>SWARM_SMTP_PORT</code></td><td><code>587</code> (STARTTLS) by default; <code>465</code> means implicit TLS</td></tr><tr><td><code>SWARM_SMTP_SECURITY</code></td><td><code>starttls</code> or implicit TLS</td></tr><tr><td><code>SWARM_SMTP_USER</code>, <code>SWARM_SMTP_PASS</code></td><td>The login</td></tr><tr><td><code>SWARM_SMTP_FROM</code></td><td><code>&quot;Sabit Hive &lt;hive@example.com&gt;&quot;</code> or a bare address</td></tr><tr><td><code>SWARM_PUBLIC_URL</code></td><td>The link in the mail, for example <code>https://hive.example.com</code></td></tr></tbody></table></div>
+<p>Check the settings with <code>cd tools/swarm &amp;&amp; go run . --email-test</code>.</p>
+<aside class="callout note"><strong class="label">Note</strong><p><code>SWARM_EMAIL_TO</code> is only imported once, the first time the list is set up. After that it is ignored. Manage addresses in the monitor.</p></aside>
+<aside class="callout limit"><strong class="label">Limit</strong><p>The database for the list is created on the shared Postgres. A second hive on the same Postgres must set <code>SWARM_NOTIFY_DB</code> to its own database name, or both share one list.</p></aside>
+<h2 id="telegram">Telegram<a class="anchor" href="#telegram" aria-label="Link to this section">#</a></h2>
+<p>The Telegram adapter runs inside <code>make hive</code> (not standalone, and not under <code>make hive-monitor</code>). It uses long-polling against <code>api.telegram.org</code>.</p>
+<ol><li>Copy <code>.env.example</code> to <code>.env</code> and set <code>TELEGRAM_BOT_TOKEN</code> (from <code>@BotFather</code>) and <code>TELEGRAM_ALLOWED_CHAT_IDS</code> (comma-separated; supergroups use the <code>-100…</code> prefix).</li><li>For group chats, disable Group Privacy in <code>@BotFather</code> (<code>/setprivacy</code>, then <code>Disable</code>) or make the bot a group admin, so plain-text messages can create goals without <code>/goal</code>.</li><li>Start with <code>make hive</code>.</li></ol>
+<div class="table-wrap"><table><thead><tr><th>Command</th><th>Does</th></tr></thead><tbody><tr><td><code>/projects</code></td><td>List projects</td></tr><tr><td><code>/use &lt;name&gt;</code></td><td>Pick a project and bind it to this chat topic</td></tr><tr><td><code>/newproject &lt;name&gt; [preset]</code></td><td>Create a project (default preset <code>software-engineering</code>) and bind it to this topic</td></tr><tr><td><code>/goal [pipeline] &lt;text&gt;</code></td><td>Add a goal. Plain text is a goal in the project's default pipeline; <code>patch</code> is for a small fix</td></tr><tr><td><code>/status</code></td><td>Items and agents of the current project</td></tr><tr><td><code>/reply &lt;BL-###&gt; &lt;answer&gt;</code></td><td>Answer an escalation</td></tr><tr><td><code>/retry &lt;GOAL-…&gt;</code></td><td>Retry a goal that is stuck</td></tr><tr><td><code>/pause</code>, <code>/resume</code></td><td>Pause or resume the scheduler</td></tr><tr><td><code>/settopic &lt;reports|escalations|off&gt; [global]</code></td><td>Make this topic the channel for reports or escalations</td></tr><tr><td><code>/topicinfo</code></td><td>Show this topic's project binding and report role</td></tr></tbody></table></div>
+<p>The bot's own help text (<code>/help</code>) is in Indonesian. Project deletion (<code>remove</code> and <code>purge</code>) is only in the web monitor.</p>
+<nav class="pager" aria-label="Pages"><a class="prev" href="goals-and-escalations.html"><span>Previous</span>Goals and escalations</a><a class="next" href="software-team.html"><span>Next</span>The software team</a></nav>
+</main>
+<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#email">Email</a></li><li class="l3"><a href="#turning-sending-on">Turning sending on</a></li><li class="l2"><a href="#telegram">Telegram</a></li></ul></aside>
+</div>
+<footer>Sabit Hive is made for <a href="https://sabitcommunity.org">Sabit</a>. These pages are built from <code>site/src</code> in the <a href="https://github.com/Zakcrust/sabit-hive">repository</a>. Screenshots are taken from a demo hive with made-up projects, using the hive's own browser MCP server.</footer>
+<script src="assets/search-index.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

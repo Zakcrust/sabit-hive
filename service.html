@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Run as a service | Sabit Hive</title>
+<meta name="description" content="Keep the hive running in the background, put it behind nginx with a login, and keep it safe.">
+<meta property="og:title" content="Run as a service | Sabit Hive">
+<meta property="og:description" content="Keep the hive running in the background, put it behind nginx with a login, and keep it safe.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="doc">
+<a class="skip" href="#content">Skip to the content</a>
+<header class="top">
+  <button class="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">Menu</button>
+  <a class="brand" href="index.html">Sabit <span>Hive</span></a>
+  <span class="grow"></span>
+  <label class="sr" for="q">Search the docs</label>
+  <input id="q" type="search" placeholder="Search the docs" autocomplete="off">
+  <button class="theme" type="button" aria-label="Switch between light and dark">Theme</button>
+  <a class="gh" href="https://github.com/Zakcrust/sabit-hive">GitHub</a>
+</header>
+<div id="results" class="results" hidden></div>
+<div class="layout">
+<nav id="nav" aria-label="Documentation">
+<div class="group"><h2>Start here</h2><ul>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="concepts.html">How it works</a></li>
+</ul></div>
+<div class="group"><h2>Use it</h2><ul>
+<li><a href="monitor.html">The monitor</a></li>
+<li><a href="goals-and-escalations.html">Goals and escalations</a></li>
+<li><a href="notifications.html">Email and Telegram</a></li>
+</ul></div>
+<div class="group"><h2>Teams</h2><ul>
+<li><a href="software-team.html">The software team</a></li>
+<li><a href="presets.html">Presets</a></li>
+<li><a href="thesis.html">Thesis in Word</a></li>
+<li><a href="migration.html">Legacy migration</a></li>
+<li><a href="fde.html">Forward-deployed engineering</a></li>
+</ul></div>
+<div class="group"><h2>Run it</h2><ul>
+<li><a href="browser.html">Headless browser</a></li>
+<li><a href="service.html" aria-current="page">Run as a service</a></li>
+</ul></div>
+<div class="group"><h2>Reference</h2><ul>
+<li><a href="configuration.html">Configuration</a></li>
+<li><a href="commands.html">Commands and API</a></li>
+<li><a href="extending.html">Extending</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+</ul></div>
+</nav>
+<main id="content">
+<p class="eyebrow">Run it</p><h1>Run as a service</h1><p class="lede">Keep the hive running in the background, put it behind nginx with a login, and keep it safe.</p><h2 id="background-service">Background service<a class="anchor" href="#background-service" aria-label="Link to this section">#</a></h2>
+<p>The hive runs as a daemon on Linux (a systemd user unit) or macOS (a launchd agent). It runs as you, because the agents use your logged-in agent CLI.</p>
+<pre class="code"><code data-lang="bash">make hive-install    # builds, installs, starts, and starts again at login
+make hive-status
+make hive-logs
+make hive-restart    # rebuilds first: git pull &amp;&amp; make hive-restart
+make hive-uninstall  # removes the service, keeps your settings</code></pre>
+<p>Settings live in <code>~/.config/sabit-hive/env</code>, created on install. Restart after editing. <code>PATH</code> is copied from the shell that ran the install, so <code>kiro-cli</code> (or <code>agy</code>), <code>go</code>, <code>node</code>, <code>docker</code> and <code>make</code> must be on it.</p>
+<div class="table-wrap"><table><thead><tr><th>Key</th><th>Meaning</th></tr></thead><tbody><tr><td><code>HIVE_ADDR</code></td><td>Listen address, default <code>127.0.0.1:7777</code></td></tr><tr><td><code>HIVE_ARGS</code></td><td>Extra flags, for example <code>--no-run</code></td></tr><tr><td><code>SWARM_TOKEN</code></td><td>Access token, required for a non-loopback address</td></tr><tr><td><code>SWARM_RUNNER</code>, <code>SWARM_AGY_BIN</code>, <code>SWARM_KIRO_BIN</code></td><td>The agent CLI</td></tr><tr><td><code>SWARM_SMTP_*</code>, <code>SWARM_PUBLIC_URL</code></td><td>Email, see <a href="notifications.html">Email and Telegram</a></td></tr></tbody></table></div>
+<p>The service restarts itself after a crash. Logs are in <code>~/.local/state/sabit-hive/hive.log</code> on Linux and <code>~/Library/Logs/sabit-hive.log</code> on macOS.</p>
+<aside class="callout warning"><strong class="label">Warning</strong><p>A service started with credits uncapped keeps spending them. Set <code>maxCredits</code> first.</p></aside>
+<aside class="callout note"><strong class="label">Note</strong><p>On Linux the service stops at logout unless lingering is on: <code>sudo loginctl enable-linger $USER</code>. The install prints this when it applies. The macOS branch has not been run on a Mac.</p></aside>
+<h2 id="behind-nginx-with-a-login">Behind nginx with a login<a class="anchor" href="#behind-nginx-with-a-login" aria-label="Link to this section">#</a></h2>
+<p><code>infra/nginx/hive.sabitcommunity.org.conf</code> serves the monitor at a domain over HTTPS with HTTP basic auth, in front of the hive on <code>127.0.0.1:7777</code>. The install steps are at the top of the file:</p>
+<pre class="code"><code data-lang="bash">sudo infra/nginx/htpasswd.sh &lt;username&gt;   # asks for a password (12+ characters), stores only its hash in /etc/nginx/hive.htpasswd
+sudo certbot certonly --webroot -w /var/www/certbot -d hive.sabitcommunity.org
+sudo cp infra/nginx/hive.sabitcommunity.org.conf /etc/nginx/sites-available/hive.sabitcommunity.org
+sudo ln -s ../sites-available/hive.sabitcommunity.org /etc/nginx/sites-enabled/ &amp;&amp; sudo nginx -t &amp;&amp; sudo systemctl reload nginx</code></pre>
+<p>Run <code>htpasswd.sh</code> again with another name to add a user, or with the same name to change the password.</p>
+<ul><li>The config sends <code>Host: 127.0.0.1:7777</code> upstream, because the hive refuses other host names.</li><li>It turns buffering off so the live feed arrives as it happens.</li><li>Everything else is limited to a 1 MB body. The Files tab's <code>/api/projects/&lt;name&gt;/uploads/</code> paths have their own location with a 260 MB limit and a 10 minute timeout, so a thesis uploads. If you installed the config earlier, copy it again and reload nginx, or large uploads fail with HTTP 413.</li></ul>
+<aside class="callout warning"><strong class="label">Warning</strong><p>Anyone who logs in can start agents that run shell commands as you. Use a long password and keep the hive itself on loopback.</p></aside>
+<h2 id="access-and-safety">Access and safety<a class="anchor" href="#access-and-safety" aria-label="Link to this section">#</a></h2>
+<ul><li><strong>Network.</strong> The monitor listens on loopback only. To open it to your network, set <code>SWARM_TOKEN</code> and pass <code>--addr 0.0.0.0:7777</code>. The server refuses a non-loopback address without a token. Put TLS in front of it. Open <code>/?token=...</code> once to set a cookie.</li><li><strong>Writes.</strong> Every write request needs an <code>X-Swarm</code> header, and the Host header is checked. Agent output is shown as text only.</li><li><strong>Permissions.</strong> Agents run headless. Tool access is controlled by each agent's definition and write-scope rules. Force-push, <code>reset --hard</code>, <code>rm -rf</code> and <code>sudo</code> are forbidden for all of them.</li><li><strong>Credits.</strong> Each run spends quota. Set <code>maxCredits</code> and <code>maxCreditsTotal</code>.</li><li><strong>Data.</strong> Each project's event log is <code>&lt;project&gt;/.swarm/events.jsonl</code> (git-ignored). Delete that <code>.swarm/</code> folder to clear the history. Backlog items and decisions are not affected.</li></ul>
+<h2 id="other-ways-to-run">Other ways to run<a class="anchor" href="#other-ways-to-run" aria-label="Link to this section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>Command</th><th>Does</th></tr></thead><tbody><tr><td><code>make hive</code></td><td>Team plus monitor on <code>127.0.0.1:7777</code> (plus the Telegram bot if configured)</td></tr><tr><td><code>make hive-monitor</code></td><td>Monitor only. Reads every project, starts no agents and no bot</td></tr><tr><td><code>make hive-test</code></td><td>Tests the scheduler and monitor against fake runners. Spends no credits</td></tr></tbody></table></div>
+<p>Or run the scheduler directly from <code>tools/swarm</code>: <code>go run . --root ../.. --addr 127.0.0.1:7777 [--no-run] [--runner auto|agy|kiro]</code>.</p>
+<nav class="pager" aria-label="Pages"><a class="prev" href="browser.html"><span>Previous</span>Headless browser</a><a class="next" href="configuration.html"><span>Next</span>Configuration</a></nav>
+</main>
+<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#background-service">Background service</a></li><li class="l2"><a href="#behind-nginx-with-a-login">Behind nginx with a login</a></li><li class="l2"><a href="#access-and-safety">Access and safety</a></li><li class="l2"><a href="#other-ways-to-run">Other ways to run</a></li></ul></aside>
+</div>
+<footer>Sabit Hive is made for <a href="https://sabitcommunity.org">Sabit</a>. These pages are built from <code>site/src</code> in the <a href="https://github.com/Zakcrust/sabit-hive">repository</a>. Screenshots are taken from a demo hive with made-up projects, using the hive's own browser MCP server.</footer>
+<script src="assets/search-index.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

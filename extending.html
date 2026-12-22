@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Extending | Sabit Hive</title>
+<meta name="description" content="Add a preset, change an agent, and rebuild these pages.">
+<meta property="og:title" content="Extending | Sabit Hive">
+<meta property="og:description" content="Add a preset, change an agent, and rebuild these pages.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="doc">
+<a class="skip" href="#content">Skip to the content</a>
+<header class="top">
+  <button class="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">Menu</button>
+  <a class="brand" href="index.html">Sabit <span>Hive</span></a>
+  <span class="grow"></span>
+  <label class="sr" for="q">Search the docs</label>
+  <input id="q" type="search" placeholder="Search the docs" autocomplete="off">
+  <button class="theme" type="button" aria-label="Switch between light and dark">Theme</button>
+  <a class="gh" href="https://github.com/Zakcrust/sabit-hive">GitHub</a>
+</header>
+<div id="results" class="results" hidden></div>
+<div class="layout">
+<nav id="nav" aria-label="Documentation">
+<div class="group"><h2>Start here</h2><ul>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="concepts.html">How it works</a></li>
+</ul></div>
+<div class="group"><h2>Use it</h2><ul>
+<li><a href="monitor.html">The monitor</a></li>
+<li><a href="goals-and-escalations.html">Goals and escalations</a></li>
+<li><a href="notifications.html">Email and Telegram</a></li>
+</ul></div>
+<div class="group"><h2>Teams</h2><ul>
+<li><a href="software-team.html">The software team</a></li>
+<li><a href="presets.html">Presets</a></li>
+<li><a href="thesis.html">Thesis in Word</a></li>
+<li><a href="migration.html">Legacy migration</a></li>
+<li><a href="fde.html">Forward-deployed engineering</a></li>
+</ul></div>
+<div class="group"><h2>Run it</h2><ul>
+<li><a href="browser.html">Headless browser</a></li>
+<li><a href="service.html">Run as a service</a></li>
+</ul></div>
+<div class="group"><h2>Reference</h2><ul>
+<li><a href="configuration.html">Configuration</a></li>
+<li><a href="commands.html">Commands and API</a></li>
+<li><a href="extending.html" aria-current="page">Extending</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+</ul></div>
+</nav>
+<main id="content">
+<p class="eyebrow">Reference</p><h1>Extending</h1><p class="lede">Add a preset, change an agent, and rebuild these pages.</p><h2 id="add-a-preset">Add a preset<a class="anchor" href="#add-a-preset" aria-label="Link to this section">#</a></h2>
+<p>A preset is a folder in <code>presets/&lt;name&gt;/</code>. The hive checks every preset when it reads it (stages, roles, one default owner, known gate checks) and refuses a bad one by name.</p>
+<ol><li>Create <code>presets/&lt;name&gt;/preset.json</code>, a <code>template/</code> folder and an <code>agents/</code> folder (the Kiro agent JSON files and prompts). Agent names start with <code>swarm-</code>. The project template needs <code>.agents/agents/swarm-*/agent.md</code> too if you run the <code>agy</code> runner.</li><li>The template needs <code>docs/backlog/_template.md</code> with the stages of your default pipeline, and an <code>AGENTS.md</code> for the agents.</li><li>Add a test with the folder layout in <code>tools/swarm/swarm_test.go</code> (see <code>TestCreateProjectFromAnotherPreset</code>).</li><li>Run <code>make hive-test</code>.</li></ol>
+<h3 id="presetjson">preset.json<a class="anchor" href="#presetjson" aria-label="Link to this section">#</a></h3>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>Meaning</th></tr></thead><tbody><tr><td><code>name</code>, <code>title</code>, <code>description</code></td><td><code>name</code> must equal the folder name</td></tr><tr><td><code>template</code></td><td>Folder copied into a new project. <code>.</code> is the hive itself, minus its own folders. Any other folder is copied whole except <code>.git</code> and <code>node_modules</code></td></tr><tr><td><code>kiroAgents</code></td><td>Folder linked as the project's <code>.kiro/agents</code></td></tr><tr><td><code>database</code></td><td><code>true</code>: the project gets a database and role in the shared Postgres and a <code>.env</code></td></tr><tr><td><code>setup</code></td><td>Commands run in order in a new project</td></tr><tr><td><code>router</code>, <code>executor</code></td><td>The agent that plans, answers and approves, and the one that carries out your reply to an escalation (may be empty)</td></tr><tr><td><code>reviewGate</code></td><td><code>{stage, role, check}</code>: finished batches at <code>stage</code> wait for you (E8) and return to <code>role</code></td></tr><tr><td><code>blockersFrom</code></td><td><code>blocked_by</code> is enforced from this stage on</td></tr><tr><td><code>defaultPipeline</code>, <code>pipelines</code></td><td>The ways through the work</td></tr><tr><td><code>media</code></td><td>Folders whose screenshots stay out of git and are listed in <code>docs/media-index.md</code></td></tr><tr><td><code>uploads</code>, <code>uploadGoal</code></td><td>File slots for the <strong>Files</strong> tab and the goal it suggests</td></tr><tr><td><code>outputs</code></td><td>Folders for the <strong>Output</strong> tab</td></tr><tr><td><code>overlay</code></td><td>A folder copied over the template, to reuse another preset's template</td></tr><tr><td><code>routerEscalations</code></td><td>Escalation codes whose reply goes to the router</td></tr><tr><td><code>models</code></td><td><code>tiers</code> (cheapest first), <code>use</code> (role or mode to tier) and <code>default</code></td></tr></tbody></table></div>
+<p>A pipeline has <code>name</code>, <code>title</code>, <code>hint</code>, <code>stages</code> (ending in <code>done</code>) and <code>plan</code>. With <code>plan: router</code> the router agent plans a goal into items and <code>planTask</code> is its instruction (<code>{{goal}}</code> and <code>{{autonomy}}</code> are filled in). With <code>plan: direct</code> the scheduler writes one item without running an agent. <code>guidance</code> adds instructions to a stage's task.</p>
+<h2 id="change-an-agent">Change an agent<a class="anchor" href="#change-an-agent" aria-label="Link to this section">#</a></h2>
+<p>The software agents are in <code>.kiro/agents/*.json</code> and <code>.kiro/agents/prompts/*.md</code> (and <code>.agents/agents/*/agent.md</code> for <code>agy</code>). Edit them there. For the forward-deployed preset, run <code>python3 presets/software-engineering-fde/sync.py</code> afterwards, because that preset is generated from the base one. <code>make hive-test</code> fails when it is stale.</p>
+<p>Give an agent the headless browser by adding <code>&quot;@browser&quot;</code> to its <code>tools</code> and setting <code>&quot;includeMcpJson&quot;: true</code>.</p>
+<h2 id="rebuild-these-pages">Rebuild these pages<a class="anchor" href="#rebuild-these-pages" aria-label="Link to this section">#</a></h2>
+<p>The pages are Markdown in <code>site/src</code>, turned into HTML by <code>site/build.py</code> (standard library only):</p>
+<pre class="code"><code data-lang="bash">python3 site/build.py          # builds into site/dist
+python3 site/build.py --check  # fails on a broken link or image</code></pre>
+<p><code>make site-publish</code> checks the links, builds the pages and force-pushes them to the <code>gh-pages</code> branch, which GitHub Pages serves (Settings, Pages, deploy from branch <code>gh-pages</code>, folder <code>/</code>). The branch holds only built files, so never edit it by hand.</p>
+<h3 id="retake-the-screenshots">Retake the screenshots<a class="anchor" href="#retake-the-screenshots" aria-label="Link to this section">#</a></h3>
+<p>The screenshots come from a demo hive with made-up projects, so no real project appears in them. A fake <code>kiro-cli</code> stands in for the real one, so nothing is spent.</p>
+<pre class="code"><code data-lang="bash">site/demo/run.sh              # seeds /tmp/hive-demo and starts the demo hive on 127.0.0.1:7790
+node site/demo/shoot.mjs      # drives it with the hive&#x27;s browser MCP server
+kill $(cat /tmp/hive-demo/pid)</code></pre>
+<p><code>shoot.mjs</code> starts <code>tools/browser-mcp/server.mjs</code> over stdio and calls its tools (<code>navigate</code>, <code>click</code>, <code>screenshot</code> with <code>save_to</code>), the same calls an agent makes. Pass shot names to retake only those: <code>node site/demo/shoot.mjs feed items</code>. The demo uses a database <code>hive_demo</code> in the shared Postgres for its email list.</p>
+<nav class="pager" aria-label="Pages"><a class="prev" href="commands.html"><span>Previous</span>Commands and API</a><a class="next" href="troubleshooting.html"><span>Next</span>Troubleshooting</a></nav>
+</main>
+<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#add-a-preset">Add a preset</a></li><li class="l3"><a href="#presetjson">preset.json</a></li><li class="l2"><a href="#change-an-agent">Change an agent</a></li><li class="l2"><a href="#rebuild-these-pages">Rebuild these pages</a></li><li class="l3"><a href="#retake-the-screenshots">Retake the screenshots</a></li></ul></aside>
+</div>
+<footer>Sabit Hive is made for <a href="https://sabitcommunity.org">Sabit</a>. These pages are built from <code>site/src</code> in the <a href="https://github.com/Zakcrust/sabit-hive">repository</a>. Screenshots are taken from a demo hive with made-up projects, using the hive's own browser MCP server.</footer>
+<script src="assets/search-index.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

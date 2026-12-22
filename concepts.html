@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How it works | Sabit Hive</title>
+<meta name="description" content="Projects, goals, backlog items, stages, handoffs and the scheduler. The few ideas everything else is built on.">
+<meta property="og:title" content="How it works | Sabit Hive">
+<meta property="og:description" content="Projects, goals, backlog items, stages, handoffs and the scheduler. The few ideas everything else is built on.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="doc">
+<a class="skip" href="#content">Skip to the content</a>
+<header class="top">
+  <button class="menu" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">Menu</button>
+  <a class="brand" href="index.html">Sabit <span>Hive</span></a>
+  <span class="grow"></span>
+  <label class="sr" for="q">Search the docs</label>
+  <input id="q" type="search" placeholder="Search the docs" autocomplete="off">
+  <button class="theme" type="button" aria-label="Switch between light and dark">Theme</button>
+  <a class="gh" href="https://github.com/Zakcrust/sabit-hive">GitHub</a>
+</header>
+<div id="results" class="results" hidden></div>
+<div class="layout">
+<nav id="nav" aria-label="Documentation">
+<div class="group"><h2>Start here</h2><ul>
+<li><a href="getting-started.html">Getting started</a></li>
+<li><a href="concepts.html" aria-current="page">How it works</a></li>
+</ul></div>
+<div class="group"><h2>Use it</h2><ul>
+<li><a href="monitor.html">The monitor</a></li>
+<li><a href="goals-and-escalations.html">Goals and escalations</a></li>
+<li><a href="notifications.html">Email and Telegram</a></li>
+</ul></div>
+<div class="group"><h2>Teams</h2><ul>
+<li><a href="software-team.html">The software team</a></li>
+<li><a href="presets.html">Presets</a></li>
+<li><a href="thesis.html">Thesis in Word</a></li>
+<li><a href="migration.html">Legacy migration</a></li>
+<li><a href="fde.html">Forward-deployed engineering</a></li>
+</ul></div>
+<div class="group"><h2>Run it</h2><ul>
+<li><a href="browser.html">Headless browser</a></li>
+<li><a href="service.html">Run as a service</a></li>
+</ul></div>
+<div class="group"><h2>Reference</h2><ul>
+<li><a href="configuration.html">Configuration</a></li>
+<li><a href="commands.html">Commands and API</a></li>
+<li><a href="extending.html">Extending</a></li>
+<li><a href="troubleshooting.html">Troubleshooting</a></li>
+</ul></div>
+</nav>
+<main id="content">
+<p class="eyebrow">Start here</p><h1>How it works</h1><p class="lede">Projects, goals, backlog items, stages, handoffs and the scheduler. The few ideas everything else is built on.</p><h2 id="the-loop">The loop<a class="anchor" href="#the-loop" aria-label="Link to this section">#</a></h2>
+<pre class="code"><code>goal ─▶ PO plans backlog items
+        │
+ item:  spec ─▶ mockup ─▶ api ─▶ build ─▶ verify ─▶ uat ─▶ userdocs ─▶ done
+        BA      UX        architect  backend   QA       PO      tech writer
+                                     frontend            (signs off for you)</code></pre>
+<ol><li>You create a <strong>project</strong>. It is a copy of the preset's template in <code>~/sabit-hive-project/&lt;name&gt;</code> with its own backlog, git repository and ports.</li><li>You add a <strong>goal</strong> to the project.</li><li>A small scheduler, plain Go with no model calls, reads the project's <code>docs/backlog/</code> and starts the agent that owns the next step as its own <code>kiro-cli chat</code> (or <code>agy -p</code>) process.</li><li>The agent reads its backlog item, does its part, appends a handoff row, and sets the item's <code>stage</code>, <code>owner</code> and <code>status</code>. <strong>The backlog file is the only channel between agents.</strong></li><li>The product owner (<code>swarm-po</code>) approves requirements, mockups, ADRs and UAT on your behalf after reading the actual files. QA (<code>swarm-qa</code>) independently runs <code>make verify STRICT=1</code>.</li><li>Decisions the team makes for you are written to <code>docs/decisions/</code>. A guess is marked <code>assumption: true</code>.</li></ol>
+<h2 id="projects">Projects<a class="anchor" href="#projects" aria-label="Link to this section">#</a></h2>
+<p>Each project has its own scheduler, backlog, event log, ports and credit settings, and projects run at the same time. The URL carries the project (<code>/?project=name</code>), so you can watch two in two tabs. A project is frozen on the copy of the template it was made from: changing a template later does not update existing projects. Pipelines, roles and gates in <code>preset.json</code> are read live and apply to every project of that preset at the next restart.</p>
+<h2 id="backlog-items">Backlog items<a class="anchor" href="#backlog-items" aria-label="Link to this section">#</a></h2>
+<p>An item is the file <code>docs/backlog/BL-###-slug.md</code>. You normally never write one. Its front matter drives everything:</p>
+<div class="table-wrap"><table><thead><tr><th>Field</th><th>Values</th></tr></thead><tbody><tr><td><code>stage</code></td><td><code>spec</code>, <code>mockup</code>, <code>api</code>, <code>build</code>, <code>verify</code>, <code>uat</code>, <code>userdocs</code>, <code>done</code> (the software preset; other presets define their own)</td></tr><tr><td><code>owner</code></td><td>the agent that acts next</td></tr><tr><td><code>status</code></td><td><code>ready</code> (the owner acts), <code>in-progress</code>, <code>blocked</code> (an open question for the PO), <code>needs-review</code> (the PO approves), <code>escalated</code> (waits for you), <code>done</code></td></tr><tr><td><code>blocked_by</code></td><td>other items that must finish first</td></tr></tbody></table></div>
+<p>Below the front matter: the <strong>Goal</strong>, the <strong>Artifacts</strong> (links only), the append-only <strong>Handoff log</strong>, a <strong>Questions</strong> table and an <strong>Escalation</strong> section. Agents do not talk during a run. They ask in the Questions table, set <code>status: blocked</code> and stop. The PO answers or routes it.</p>
+<figure><a class="zoom" href="assets/img/monitor-board.png"><img src="assets/img/monitor-board.png" alt="The Board: each backlog item as a card with its stage bar, owner and status" loading="lazy"></a><figcaption>The Board: each backlog item as a card with its stage bar, owner and status</figcaption></figure>
+<h2 id="what-the-scheduler-does-on-each-tick">What the scheduler does on each tick<a class="anchor" href="#what-the-scheduler-does-on-each-tick" aria-label="Link to this section">#</a></h2>
+<ol><li><code>ready</code> or <code>in-progress</code>: start the <code>owner</code> agent.</li><li><code>blocked</code>: start the PO to answer or route the open question.</li><li><code>needs-review</code>: start the PO to approve or reject. In <code>gated</code> autonomy it escalates to you instead.</li><li><code>escalated</code>: wait for you.</li></ol>
+<p>A run that changes nothing counts as no progress. After <code>maxAttempts</code> (default 3) runs in a row on one item with no progress, the scheduler escalates it as E5. A run that fails or changes nothing is retried one model tier up when the preset defines tiers.</p>
+<h2 id="write-scopes">Write scopes<a class="anchor" href="#write-scopes" aria-label="Link to this section">#</a></h2>
+<p>Every agent can write only inside its own folders. The product owner writes the backlog and decisions, the architect writes the contract and migrations, QA writes reports and tests but never fixes product code. Writes outside an agent's scope are denied by its permission rules, and force-push, <code>reset --hard</code>, <code>rm -rf</code> and <code>sudo</code> are forbidden to all of them. See <a href="software-team.html">The software team</a>.</p>
+<h2 id="autonomy">Autonomy<a class="anchor" href="#autonomy" aria-label="Link to this section">#</a></h2>
+<p>With <code>&quot;autonomy&quot;: &quot;full&quot;</code> (the default) you are not asked for approvals. With <code>&quot;gated&quot;</code> every approval waits for you, which suits a first run. Either way the checks stay: the PO reads the real files and QA verifies independently. Mockup review (E8) holds in both modes. See <a href="goals-and-escalations.html">Goals and escalations</a>.</p>
+<h2 id="models-and-cost">Models and cost<a class="anchor" href="#models-and-cost" aria-label="Link to this section">#</a></h2>
+<p>A preset may define model tiers, cheapest first. Roles and modes map to a tier. A run that fails or changes nothing is retried one tier up. The thesis and legacy-migration presets use <code>claude-haiku-5.5</code> for routing and approvals and the CLI's <code>auto</code> choice elsewhere. Credits are counted per run and capped by <code>maxCredits</code> (per project) and <code>maxCreditsTotal</code> (all projects).</p>
+<nav class="pager" aria-label="Pages"><a class="prev" href="getting-started.html"><span>Previous</span>Getting started</a><a class="next" href="monitor.html"><span>Next</span>The monitor</a></nav>
+</main>
+<aside class="toc" aria-label="On this page"><h2>On this page</h2><ul><li class="l2"><a href="#the-loop">The loop</a></li><li class="l2"><a href="#projects">Projects</a></li><li class="l2"><a href="#backlog-items">Backlog items</a></li><li class="l2"><a href="#what-the-scheduler-does-on-each-tick">What the scheduler does on each tick</a></li><li class="l2"><a href="#write-scopes">Write scopes</a></li><li class="l2"><a href="#autonomy">Autonomy</a></li><li class="l2"><a href="#models-and-cost">Models and cost</a></li></ul></aside>
+</div>
+<footer>Sabit Hive is made for <a href="https://sabitcommunity.org">Sabit</a>. These pages are built from <code>site/src</code> in the <a href="https://github.com/Zakcrust/sabit-hive">repository</a>. Screenshots are taken from a demo hive with made-up projects, using the hive's own browser MCP server.</footer>
+<script src="assets/search-index.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>
