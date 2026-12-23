@@ -212,3 +212,53 @@ func TestFindChromiumPrefersNewestCachedRevision(t *testing.T) {
 		t.Fatalf("env should win, got %s", got)
 	}
 }
+
+func TestBrowserRegisterWritesAgyConfigs(t *testing.T) {
+	b := fakeHive(t, "", true)
+	root := t.TempDir()
+	if res, err := b.Register(root, []string{"docs/backlog/reports", "media"}); err != nil || res != RegAdded {
+		t.Fatalf("Register: %v %v", res, err)
+	}
+	rawWS, err := os.ReadFile(filepath.Join(root, ".gemini", "mcp_config.json"))
+	if err != nil {
+		t.Fatalf("read workspace .gemini/mcp_config.json: %v", err)
+	}
+	var ws map[string]any
+	if err := json.Unmarshal(rawWS, &ws); err != nil {
+		t.Fatalf("unmarshal workspace mcp_config.json: %v", err)
+	}
+	wsBrowser := ws["mcpServers"].(map[string]any)["browser"].(map[string]any)
+	wsEnv := wsBrowser["env"].(map[string]any)
+	if wsEnv["BROWSER_MCP_ROOT"] != root || wsEnv["BROWSER_MCP_SAVE_DIRS"] != "docs/backlog/reports,media" || wsEnv[browserMarker] != "1" {
+		t.Fatalf("workspace env %v", wsEnv)
+	}
+
+	globalPath := filepath.Join(t.TempDir(), "mcp_config.json")
+	os.WriteFile(globalPath, []byte(`{"mcpServers":{"figcraft":{"command":"figcraft-cli"}}}`), 0o644)
+	origPath := agyMCPConfigPath
+	agyMCPConfigPath = func() string { return globalPath }
+	t.Cleanup(func() { agyMCPConfigPath = origPath })
+
+	if res, err := b.RegisterAgyGlobal([]string{"docs/backlog/reports", "media"}); err != nil || res != RegAdded {
+		t.Fatalf("RegisterAgyGlobal: %v %v", res, err)
+	}
+	rawGlobal, err := os.ReadFile(globalPath)
+	if err != nil {
+		t.Fatalf("read global mcp_config.json: %v", err)
+	}
+	var gl map[string]any
+	if err := json.Unmarshal(rawGlobal, &gl); err != nil {
+		t.Fatalf("unmarshal global mcp_config.json: %v", err)
+	}
+	servers := gl["mcpServers"].(map[string]any)
+	if servers["figcraft"] == nil || servers["browser"] == nil {
+		t.Fatalf("expected figcraft and browser in global config: %v", servers)
+	}
+	glEnv := servers["browser"].(map[string]any)["env"].(map[string]any)
+	if _, hasRoot := glEnv["BROWSER_MCP_ROOT"]; hasRoot {
+		t.Fatalf("global agy config should not hardcode BROWSER_MCP_ROOT: %v", glEnv)
+	}
+	if glEnv["BROWSER_MCP_SAVE_DIRS"] != "docs/backlog/reports,media" || glEnv[browserMarker] != "1" {
+		t.Fatalf("global env %v", glEnv)
+	}
+}

@@ -190,7 +190,7 @@ The Telegram adapter (`tools/swarm/telegram.go`) runs in-process inside `make hi
 
 ## Headless browser
 
-Agents that need to look at a page (`swarm-ux`, `swarm-frontend`, `swarm-qa`, `swarm-tech-writer`, and the migration's recorder, builder and parity checker) get a browser from the hive itself: an MCP server over stdio (`tools/browser-mcp`) that uses a Chromium already on the host, so it does not depend on `playwright install`. Run `make browser-setup` once; the hive registers it in each project's `.kiro/settings/mcp.json`. It reaches only loopback and project files, and saves screenshots only into media folders. The **More** menu shows an amber dot when the check fails. See [.agents/docs/browser.md](.agents/docs/browser.md). Kiro runner only.
+Agents that need to look at a page (`swarm-ux`, `swarm-frontend`, `swarm-qa`, `swarm-tech-writer`, and the migration's recorder, builder and parity checker) get a browser from the hive itself: an MCP server over stdio (`tools/browser-mcp`) that uses a Chromium already on the host, so it does not depend on `playwright install`. Run `make browser-setup` once; the hive registers it for both `kiro` (`<project>/.kiro/settings/mcp.json`) and `agy` (`<project>/.gemini/mcp_config.json` and `~/.gemini/antigravity/mcp_config.json`). It reaches only loopback and project files, and saves screenshots only into media folders. The **More** menu shows an amber dot when the check fails. See [.agents/docs/browser.md](.agents/docs/browser.md).
 
 ## Working with the backlog
 

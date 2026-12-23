@@ -149,6 +149,20 @@ type Sched struct {
 	wg          sync.WaitGroup
 }
 
+// SetRunner swaps the runner used for future runs while allowing any in-flight runs to finish safely.
+func (s *Sched) SetRunner(r Runner) {
+	s.mu.Lock()
+	s.Runner = r
+	s.mu.Unlock()
+}
+
+func (s *Sched) getRunner() Runner {
+	s.mu.Lock()
+	r := s.Runner
+	s.mu.Unlock()
+	return r
+}
+
 func newSched(root string, cfg Config, hub *Hub, r Runner) *Sched {
 	roles := map[string]bool{}
 	m, _ := filepath.Glob(filepath.Join(root, ".agents", "agents", "swarm-*", "agent.md"))
@@ -345,11 +359,10 @@ func (s *Sched) start(ctx context.Context, key string, spec RunSpec, before *Ite
 				s.mu.Unlock()
 			}
 		}
-		openFigCraftForAgent(spec.Agent)
 		if s.Cfg.IdleMinutes > 0 {
 			spec.Idle = time.Duration(s.Cfg.IdleMinutes) * time.Minute
 		}
-		res := s.Runner.Run(rctx, id, spec, emit)
+		res := s.getRunner().Run(rctx, id, spec, emit)
 
 		status := "ok"
 		if !res.OK {

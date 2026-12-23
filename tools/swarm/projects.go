@@ -91,6 +91,7 @@ type Manager struct {
 
 	ctx      context.Context
 	mu       sync.Mutex
+	rmu      sync.RWMutex // protects RunnerKind and NewRunner
 	projects map[string]*Project
 
 	kmu    sync.Mutex
@@ -100,6 +101,14 @@ type Manager struct {
 	amu   sync.Mutex
 	agy   AgyStatus
 	agyAt time.Time
+
+	smu    sync.Mutex
+	extras map[string]*extraStatusEntry
+}
+
+type extraStatusEntry struct {
+	status CLIStatus
+	at     time.Time
 }
 
 func cachedCLIStatus(noRun bool, mu *sync.Mutex, cached *CLIStatus, at *time.Time, check func() CLIStatus, label string) CLIStatus {
@@ -130,17 +139,58 @@ func (m *Manager) Agy() AgyStatus {
 	return cachedCLIStatus(m.NoRun, &m.amu, &m.agy, &m.agyAt, m.CheckAgy, "agy")
 }
 
-func (m *Manager) gate() string {
-	if m.RunnerKind == "kiro" {
-		if s := m.Kiro(); !s.OK {
-			return s.Message
-		}
-		return ""
+// GetRunnerKind returns the active runner ID safely.
+func (m *Manager) GetRunnerKind() string {
+	m.rmu.RLock()
+	defer m.rmu.RUnlock()
+	return m.RunnerKind
+}
+
+// CLIStatusFor returns the cached CLI status for any registered runner ID.
+func (m *Manager) CLIStatusFor(kind string) CLIStatus {
+	d, ok := findRunnerDescriptor(kind)
+	if !ok {
+		return CLIStatus{Runner: kind, Message: fmt.Sprintf("unknown runner %q", kind)}
 	}
-	if s := m.Agy(); !s.OK {
+	switch d.ID {
+	case "kiro":
+		return m.Kiro()
+	case "agy":
+		return m.Agy()
+	default:
+		if m.NoRun {
+			return CLIStatus{OK: true, Runner: d.ID}
+		}
+		m.smu.Lock()
+		if m.extras == nil {
+			m.extras = map[string]*extraStatusEntry{}
+		}
+		ent, exists := m.extras[d.ID]
+		if !exists {
+			ent = &extraStatusEntry{}
+			m.extras[d.ID] = ent
+		}
+		m.smu.Unlock()
+		return cachedCLIStatus(m.NoRun, &m.smu, &ent.status, &ent.at, d.Check, d.ID)
+	}
+}
+
+func (m *Manager) gate() string {
+	if s := m.CLIStatusFor(m.GetRunnerKind()); !s.OK {
 		return s.Message
 	}
 	return ""
+}
+
+func (m *Manager) newRunner(root string) Runner {
+	m.rmu.RLock()
+	fn := m.NewRunner
+	kind := m.RunnerKind
+	m.rmu.RUnlock()
+	if fn != nil {
+		return fn(root)
+	}
+	return newRunnerForKind(kind, root)
 }
 
 func newManager(ctx context.Context, hive string, cfg Config, noRun bool) *Manager {
@@ -158,16 +208,37 @@ func newManager(ctx context.Context, hive string, cfg Config, noRun bool) *Manag
 	}
 }
 
-// SetRunnerKind overrides the agent CLI runner ("agy" or "kiro").
-func (m *Manager) SetRunnerKind(kind string) {
-	m.RunnerKind = kind
-	m.NewRunner = func(root string) Runner { return newRunnerForKind(kind, root) }
+// SetRunnerKind switches the active agent CLI runner live across the manager and all loaded projects.
+// In-flight runs continue on their current runner; the new runner takes effect on the next run.
+func (m *Manager) SetRunnerKind(kind string) error {
+	d, ok := findRunnerDescriptor(kind)
+	if !ok {
+		return fmt.Errorf("unknown runner %q (supported: %s)", kind, strings.Join(supportedRunners(), ", "))
+	}
+	m.rmu.Lock()
+	changed := m.RunnerKind != d.ID
+	m.RunnerKind = d.ID
+	m.NewRunner = func(root string) Runner { return d.NewRunner(root) }
+	newRunnerFn := m.NewRunner
+	m.rmu.Unlock()
+
 	m.kmu.Lock()
 	m.kiroAt = time.Time{}
 	m.kmu.Unlock()
 	m.amu.Lock()
 	m.agyAt = time.Time{}
 	m.amu.Unlock()
+	m.smu.Lock()
+	m.extras = nil
+	m.smu.Unlock()
+
+	for _, p := range m.list() {
+		p.S.SetRunner(newRunnerFn(p.Root))
+		if changed && p.S.Hub != nil {
+			p.S.Hub.Emit(Event{Kind: "system", Text: fmt.Sprintf("Runner switched to %s (applies to next runs)", d.ID)})
+		}
+	}
+	return nil
 }
 
 // expandDir resolves the projects directory: "~" and "~/x" are under the home directory,
@@ -256,7 +327,7 @@ func (m *Manager) build(root string) (*Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := newSched(root, cfg, hub, m.NewRunner(root))
+	s := newSched(root, cfg, hub, m.newRunner(root))
 	s.P = pr
 	s.Gate = m.gate
 	return &Project{Name: meta.Name, Root: root, Meta: meta, S: s, Preset: pr}, nil

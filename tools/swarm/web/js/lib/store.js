@@ -146,4 +146,5 @@ export const actions = {
   async retryGoal(file) { await post(apiPath(`/goals/${encodeURIComponent(file)}/retry`)); await refreshState(); },
   async answer(id, text) { await post(apiPath(`/escalations/${encodeURIComponent(id)}/answer`), { text }); await refreshState(); },
   async addGoal(text, mode) { await post(apiPath("/goals"), { text, mode: mode || "" }); await refreshState(); },
+  async setRunner(runner) { await post("/api/runner", { runner }); await refreshProjects(); if (store.cur) await refreshState(); },
 };

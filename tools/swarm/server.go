@@ -184,16 +184,32 @@ func (v *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/projects", func(w http.ResponseWriter, r *http.Request) {
 		_, err := os.Stat(v.M.Dir)
+		kind := v.M.GetRunnerKind()
+		activeSt := v.M.CLIStatusFor(kind)
 		kiroSt, agySt := KiroStatus{OK: true}, AgyStatus{OK: true}
-		if v.M.RunnerKind == "kiro" {
-			kiroSt = v.M.Kiro()
-		} else {
-			agySt = v.M.Agy()
+		switch kind {
+		case "kiro":
+			kiroSt = activeSt
+		case "agy":
+			agySt = activeSt
 		}
 		writeJSON(w, map[string]any{
 			"dir": v.M.Dir, "dirExists": err == nil, "monitorOnly": v.NoRun,
-			"runner": v.M.RunnerKind, "kiro": kiroSt, "agy": agySt, "projects": v.M.Info(),
+			"runner": kind, "runners": supportedRunners(), "cli": activeSt,
+			"kiro": kiroSt, "agy": agySt, "projects": v.M.Info(),
 		})
+	})
+	mux.HandleFunc("POST /api/runner", func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Runner string }
+		if !decode(w, r, &in) {
+			return
+		}
+		if err := v.M.SetRunnerKind(in.Runner); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		kind := v.M.GetRunnerKind()
+		writeJSON(w, map[string]any{"ok": true, "runner": kind, "cli": v.M.CLIStatusFor(kind)})
 	})
 	mux.HandleFunc("GET /api/presets", func(w http.ResponseWriter, r *http.Request) {
 		list, _ := listPresets(v.M.Hive)

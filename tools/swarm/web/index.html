@@ -47,12 +47,13 @@
         <span class="pair"><label for="f-item">Item</label>
         <select id="f-item"><option value="">All</option></select></span>
         <span class="pair"><label for="f-run">Run</label>
-        <input id="f-run" type="text" size="7" autocomplete="off"></span>
+        <input id="f-run" type="text" size="8" list="f-run-list" placeholder="e.g. r0013" autocomplete="off"><datalist id="f-run-list"></datalist></span>
         <label class="check" id="f-follow-label"><input id="f-follow" type="checkbox" checked> Follow</label>
       </div>
       <ol id="feed" class="feed" aria-label="Events"></ol>
       <div id="activity" hidden></div>
       <p id="feed-empty" class="empty" hidden></p>
+      <button type="button" id="feed-top" class="scroll-top" aria-label="Scroll to top" hidden>Top &uarr;</button>
     </section>
 
     <section id="p-graph" role="tabpanel" aria-labelledby="t-graph" hidden>

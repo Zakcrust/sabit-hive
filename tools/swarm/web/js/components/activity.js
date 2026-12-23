@@ -226,11 +226,20 @@ export function initActivity() {
   for (const id of ["f-agent", "f-item"]) $(id).addEventListener("change", () => renderFeed(true));
   for (const id of ["f-run", "f-q"]) $(id).addEventListener("input", () => renderFeed(true));
   $("f-order").addEventListener("click", () => setFeedOrder(feedOrder() === "desc" ? "asc" : "desc"));
+  const topBtn = $("feed-top");
+  const syncTopBtn = () => { if (topBtn) topBtn.hidden = window.scrollY < 320; };
+  window.addEventListener("scroll", syncTopBtn, { passive: true });
+  if (topBtn) topBtn.addEventListener("click", () => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+  });
+  syncTopBtn();
   renderFeedControls();
   on("state", () => {
     if (!store.state) return;
     fillSelect($("f-agent"), store.state.agents.map((x) => x.name));
     fillSelect($("f-item"), store.state.items.map((x) => x.id));
+    fillRunList($("f-run-list"), store.state.runs || []);
     renderFeedEmpty();
   });
   on("events", () => {
@@ -253,4 +262,13 @@ function fillSelect(sel, values) {
   if (have === values.join()) return;
   sel.replaceChildren(h("option", { value: "" }, "All"), ...values.map((v) => h("option", { value: v }, v)));
   sel.value = values.includes(current) ? current : "";
+}
+
+function fillRunList(listEl, runs) {
+  if (!listEl) return;
+  const sig = runs.map((r) => `${r.id}:${r.status}`).join("|");
+  if (listEl.dataset.sig === sig) return;
+  listEl.dataset.sig = sig;
+  listEl.replaceChildren(...[...runs].reverse().map((r) =>
+    h("option", { value: r.id }, `${r.id} \u00b7 ${r.agent} \u00b7 ${r.item || r.mode} (${r.status})`)));
 }

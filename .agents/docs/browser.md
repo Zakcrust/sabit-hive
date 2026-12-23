@@ -18,9 +18,9 @@ First match wins: `BROWSER_MCP_CHROMIUM`, `PW_CHROMIUM_PATH`, the Playwright cac
 
 ## How agents get it
 
-At start-up and at project creation the hive writes `mcpServers.browser` into `<project>/.kiro/settings/mcp.json`. Other servers and fields in that file are kept. An entry the hive did not write (no `SABIT_HIVE_MANAGED` in its `env`) is left alone. A `disabled` flag is kept. An unreadable file is not touched. Nothing is written until `make browser-setup` has run.
+At start-up and at project creation the hive writes `mcpServers.browser` into `<project>/.kiro/settings/mcp.json` (for `kiro-cli`), `<project>/.gemini/mcp_config.json` (workspace-scoped for `agy`), and `~/.gemini/antigravity/mcp_config.json` (user-level for `agy`, omitting `BROWSER_MCP_ROOT` so `server.mjs` resolves each project's root from `process.cwd()`). Other servers and fields in those files are kept. An entry the hive did not write (no `SABIT_HIVE_MANAGED` in its `env`) is left alone. A `disabled` flag is kept. An unreadable file is not touched. Nothing is written until `make browser-setup` has run.
 
-An agent opts in with `"@browser"` in `tools` and `"includeMcpJson": true`. Today: `swarm-ux`, `swarm-frontend`, `swarm-qa`, `swarm-tech-writer` (software-engineering and software-engineering-fde) and `swarm-recorder`, `swarm-builder`, `swarm-parity` (legacy-migration). `includeMcpJson` also starts the MCP servers in your user-level `~/.kiro/settings/mcp.json`. Only the `kiro` runner is supported, not `agy`.
+For `kiro-cli`, an agent opts in with `"@browser"` in `tools` and `"includeMcpJson": true`. Today: `swarm-ux`, `swarm-frontend`, `swarm-qa`, `swarm-tech-writer` (software-engineering and software-engineering-fde) and `swarm-recorder`, `swarm-builder`, `swarm-parity` (legacy-migration). `includeMcpJson` also starts the MCP servers in your user-level `~/.kiro/settings/mcp.json`. For `agy`, ensure `agy` is on `PATH` (or set `SWARM_AGY_BIN` in `.env`); Antigravity reads `~/.gemini/antigravity/mcp_config.json`.
 
 ## Tools
 

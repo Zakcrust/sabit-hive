@@ -21,8 +21,8 @@ if [ -z "$bin" ] || [ ! -x "$bin" ]; then
   exit 0
 fi
 dir="$root/docs/design"
-mkdir -p "$dir/mockups" "$root/.kiro/settings"
-cfg="$root/.kiro/settings/mcp.json"
+mkdir -p "$dir/mockups" "$root/.kiro/settings" "$root/.gemini"
+for cfg in "$root/.kiro/settings/mcp.json" "$root/.gemini/mcp_config.json"; do
 python3 - "$cfg" "$bin" "$dir" <<'PY'
 import json, os, sys
 cfg, binp, d = sys.argv[1:4]
@@ -40,3 +40,4 @@ json.dump(data, open(cfg, "w"), indent=2)
 open(cfg, "a").write("\n")
 PY
 echo "figcraft: headless MCP registered in $cfg (roots: $dir, binary: $bin)"
+done

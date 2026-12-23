@@ -11,18 +11,25 @@
     "web_fetch",
     "web_search"
   ],
+  "allowedTools": [
+    "@browser",
+    "@figcraft"
+  ],
   "includeMcpJson": true,
   "resources": [
     "file://.agents/workflows/mockup.md",
     "file://.agents/workflows/design-research.md",
     "file://DESIGN.md",
-    "skill://.agents/skills/antislop/SKILL.md",
-    "skill://.agents/skills/antislop-ui/SKILL.md",
-    "skill://.agents/skills/antislop-human/SKILL.md",
-    "skill://.agents/skills/antislop-layoutmobile/SKILL.md",
-    "skill://.agents/skills/antislop-copywriting/SKILL.md",
-    "skill://.agents/skills/antislop-extended-ux/SKILL.md",
-    "skill://.agents/skills/impeccable/SKILL.md",
+    "file://.agents/skills/antislop/SKILL.md",
+    "file://.agents/skills/antislop-ui/SKILL.md",
+    "file://.agents/skills/antislop-human/SKILL.md",
+    "file://.agents/skills/antislop-layoutmobile/SKILL.md",
+    "file://.agents/skills/antislop-copywriting/SKILL.md",
+    "file://.agents/skills/antislop-extended-ux/SKILL.md",
+    "file://.agents/skills/impeccable/SKILL.md",
+    "file://.agents/skills/impeccable/reference/craft-floor.md",
+    "file://.agents/skills/impeccable/reference/new-work-world.md",
+    "file://.agents/skills/impeccable/reference/critique-rubric.md",
     "file://.agents/docs/autonomy.md"
   ],
   "permissions": {

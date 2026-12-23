@@ -53,48 +53,98 @@ type AgyStatus = CLIStatus
 // KiroStatus reports whether the installed kiro-cli can run the agents.
 type KiroStatus = CLIStatus
 
-// resolveRunnerKind picks "agy" or "kiro" from an explicit setting (flag or SWARM_RUNNER),
+// RunnerDescriptor defines one supported agent CLI runner.
+// To add a new runner, implement Runner + check and append a descriptor to runnerRegistry.
+type RunnerDescriptor struct {
+	ID         string
+	EnvBin     string
+	DefaultBin string
+	AgentsDir  string
+	NewRunner  func(root string) Runner
+	Check      func() CLIStatus
+}
+
+var runnerRegistry = []RunnerDescriptor{
+	{
+		ID:         "agy",
+		EnvBin:     "SWARM_AGY_BIN",
+		DefaultBin: "agy",
+		AgentsDir:  filepath.Join(".agents", "agents"),
+		NewRunner:  func(root string) Runner { return newAgyRunner(root) },
+		Check:      func() CLIStatus { return checkAgy(agyBin()) },
+	},
+	{
+		ID:         "kiro",
+		EnvBin:     "SWARM_KIRO_BIN",
+		DefaultBin: "kiro-cli",
+		AgentsDir:  filepath.Join(".kiro", "agents"),
+		NewRunner:  func(root string) Runner { return newKiroRunner(root) },
+		Check:      func() CLIStatus { return checkKiro(kiroBin()) },
+	},
+}
+
+func findRunnerDescriptor(id string) (RunnerDescriptor, bool) {
+	id = strings.ToLower(strings.TrimSpace(id))
+	for _, d := range runnerRegistry {
+		if d.ID == id {
+			return d, true
+		}
+	}
+	return RunnerDescriptor{}, false
+}
+
+func supportedRunners() []string {
+	out := make([]string, len(runnerRegistry))
+	for i, d := range runnerRegistry {
+		out[i] = d.ID
+	}
+	return out
+}
+
+// resolveRunnerKind picks a registered runner from an explicit setting (flag or SWARM_RUNNER),
 // environment variables, PATH lookup, and available agent definitions under hiveRoot.
 func resolveRunnerKind(hiveRoot, explicit string) string {
 	v := strings.ToLower(strings.TrimSpace(explicit))
 	if v == "" {
 		v = strings.ToLower(strings.TrimSpace(os.Getenv("SWARM_RUNNER")))
 	}
-	if v == "agy" || v == "kiro" {
-		return v
+	if d, ok := findRunnerDescriptor(v); ok {
+		return d.ID
 	}
-	if os.Getenv("SWARM_AGY_BIN") != "" {
-		return "agy"
-	}
-	if os.Getenv("SWARM_KIRO_BIN") != "" {
-		return "kiro"
-	}
-	if _, err := exec.LookPath("agy"); err == nil {
-		return "agy"
-	}
-	if _, err := exec.LookPath("kiro-cli"); err == nil {
-		return "kiro"
-	}
-	if _, err := os.Stat(filepath.Join(hiveRoot, ".agents", "agents")); err != nil {
-		if _, kerr := os.Stat(filepath.Join(hiveRoot, ".kiro", "agents")); kerr == nil {
-			return "kiro"
+	for _, d := range runnerRegistry {
+		if d.EnvBin != "" && os.Getenv(d.EnvBin) != "" {
+			return d.ID
 		}
 	}
-	return "agy"
+	for _, d := range runnerRegistry {
+		if d.DefaultBin != "" {
+			if _, err := exec.LookPath(d.DefaultBin); err == nil {
+				return d.ID
+			}
+		}
+	}
+	for _, d := range runnerRegistry {
+		if d.AgentsDir != "" {
+			if _, err := os.Stat(filepath.Join(hiveRoot, d.AgentsDir)); err == nil {
+				return d.ID
+			}
+		}
+	}
+	return runnerRegistry[0].ID
 }
 
 func newRunnerForKind(kind, root string) Runner {
-	if kind == "kiro" {
-		return newKiroRunner(root)
+	if d, ok := findRunnerDescriptor(kind); ok {
+		return d.NewRunner(root)
 	}
-	return newAgyRunner(root)
+	return runnerRegistry[0].NewRunner(root)
 }
 
-func checkCLIForKind(kind string) AgyStatus {
-	if kind == "kiro" {
-		return checkKiro(kiroBin())
+func checkCLIForKind(kind string) CLIStatus {
+	if d, ok := findRunnerDescriptor(kind); ok {
+		return d.Check()
 	}
-	return checkAgy(agyBin())
+	return runnerRegistry[0].Check()
 }
 
 type AgyRunner struct {

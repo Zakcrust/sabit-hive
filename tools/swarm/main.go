@@ -32,10 +32,11 @@ func main() {
 		return
 	}
 	runnerKind := resolveRunnerKind(abs, *runnerFlag)
-	agentsDir := filepath.Join(abs, ".agents", "agents")
-	if runnerKind == "kiro" {
-		agentsDir = filepath.Join(abs, ".kiro", "agents")
+	d, ok := findRunnerDescriptor(runnerKind)
+	if !ok {
+		d = runnerRegistry[0]
 	}
+	agentsDir := filepath.Join(abs, d.AgentsDir)
 	if _, err := os.Stat(agentsDir); err != nil {
 		log.Fatalf("%s has no %s: pass --root <repo>", abs, agentsDir)
 	}
@@ -61,7 +62,9 @@ func main() {
 	mgr.Subs = subs
 	mgr.Browser = newBrowserMCP(abs)
 	if *runnerFlag != "" {
-		mgr.SetRunnerKind(runnerKind)
+		if err := mgr.SetRunnerKind(runnerKind); err != nil {
+			log.Fatalf("--runner: %v", err)
+		}
 	}
 	if err := mgr.Load(); err != nil {
 		log.Fatalf("projects: %v", err)
@@ -81,7 +84,7 @@ func main() {
 	// In monitor-only mode it is only read.
 	go subs.Run(ctx, seedFromEnv())
 	if !*noRun {
-		logFigCraftStartup(mgr.RunnerKind)
+		logFigCraftStartup(mgr.GetRunnerKind())
 		go mgr.RegisterAllBrowsers(ctx, log.Printf)
 		go mgr.Watch(ctx)
 		if ec != nil {

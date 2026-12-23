@@ -297,10 +297,32 @@ func (b *TelegramBot) dispatch(ctx context.Context, target topicTarget, text str
 			"/topicinfo — lihat binding project & report topic ini",
 			"/goal [mode] <deskripsi> — kirim goal baru (mode = pipeline project, mis. patch untuk perbaikan kecil; teks langsung = mode default)",
 			"/status — status item & agen project aktif",
+			"/runner [nama] — lihat atau ganti agent runner secara live",
 			"/reply <BL-###> <jawaban> — jawab eskalasi",
 			"/retry <GOAL-...> — ulangi goal yang stuck",
 			"/pause | /resume — jeda atau lanjutkan scheduler",
 		}, "\n")
+
+	case "/runner":
+		runners := supportedRunners()
+		if arg == "" {
+			cur := b.M.GetRunnerKind()
+			st := b.M.CLIStatusFor(cur)
+			status := "ok"
+			if !st.OK {
+				status = "error: " + st.Message
+			}
+			return fmt.Sprintf("🏃 Runner aktif: %s (%s)\nTersedia: %s\nGanti dengan: /runner <nama>", cur, status, strings.Join(runners, ", "))
+		}
+		if err := b.M.SetRunnerKind(arg); err != nil {
+			return "Gagal mengganti runner: " + err.Error()
+		}
+		cur := b.M.GetRunnerKind()
+		st := b.M.CLIStatusFor(cur)
+		if !st.OK {
+			return fmt.Sprintf("⚠️ Runner diganti ke %s (berlaku untuk run berikutnya), tetapi CLI belum siap: %s", cur, st.Message)
+		}
+		return fmt.Sprintf("✅ Runner diganti ke %s (live, berlaku untuk run berikutnya)", cur)
 
 	case "/projects":
 		infos := b.M.Info()

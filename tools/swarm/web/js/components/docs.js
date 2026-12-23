@@ -1,5 +1,5 @@
 import { $, h, short, plural } from "../lib/dom.js";
-import { store, apiPath, onReset } from "../lib/store.js";
+import { store, apiPath, actions, onReset } from "../lib/store.js";
 import { allStages } from "../lib/model.js";
 import { renderMarkdown, setDocContext, diagramFrames } from "../lib/markdown.js";
 
@@ -149,7 +149,7 @@ function renderPage(view, path, d) {
 
   // The page's CSP forbids style attributes, so sizes are set through the style object, which it allows.
   const frameFor = (w, hh) => {
-    const f = h("iframe", { class: "doc-frame", src: docUrl(path), sandbox: "", title: `${d.title} at ${w} px`, loading: "lazy" });
+    const f = h("iframe", { class: "doc-frame", src: docUrl(path), sandbox: "allow-scripts", title: `${d.title} at ${w} px`, loading: "lazy" });
     f.style.width = w + "px";
     f.style.height = hh + "px";
     return f;
@@ -161,7 +161,7 @@ function renderPage(view, path, d) {
     press(actual, vpActual);
     stage.replaceChildren();
     if (vpChoice === "fit") {
-      const f = h("iframe", { class: "doc-frame vp-fit", src: docUrl(path), sandbox: "", title: d.title });
+      const f = h("iframe", { class: "doc-frame vp-fit", src: docUrl(path), sandbox: "allow-scripts", title: d.title });
       stage.append(f);
       note.textContent = `Fit: the page uses the width of this panel (${cw} px).`;
       return;
@@ -191,7 +191,8 @@ function renderPage(view, path, d) {
       : `The page is laid out at ${w0} px wide and ${h0} px tall${shrunk ? `, scaled to ${Math.round(scales[0] * 100)}% to fit this panel. Choose Actual size to see it at 100%.` : "."} Scroll inside the frame for the rest of the page.`;
   }
 
-  view.replaceChildren(docHead(path, d), bar, note, stage);
+  const barNode = reviewBar();
+  view.replaceChildren(...(barNode ? [docHead(path, d), barNode, bar, note, stage] : [docHead(path, d), bar, note, stage]));
   layout();
   if (typeof ResizeObserver === "function") {
     let last = stage.clientWidth;
@@ -249,7 +250,27 @@ async function renderGallery(view) {
           notes && m.preview ? " · " : null,
           m.preview ? h("a", { href: docUrl(m.preview), target: "_blank", rel: "noopener" }, "Preview PNG") : null)));
   });
-  view.replaceChildren(h("header", { class: "doc-head" }, h("strong", {}, "Mockup gallery"), h("span", { class: "meta" }, plural(shots.length, "mockup"))), h("ul", { class: "gallery" }, cards));
+  const barNode = reviewBar();
+  view.replaceChildren(...(barNode ? [h("header", { class: "doc-head" }, h("strong", {}, "Mockup gallery"), h("span", { class: "meta" }, plural(shots.length, "mockup"))), barNode, h("ul", { class: "gallery" }, cards)]
+    : [h("header", { class: "doc-head" }, h("strong", {}, "Mockup gallery"), h("span", { class: "meta" }, plural(shots.length, "mockup"))), h("ul", { class: "gallery" }, cards)]));
+}
+
+function reviewBar() {
+  const items = (store.state && store.state.items) || [];
+  const it = items.find((x) => x.status === "escalated" && (x.escalation || "").startsWith("E8"));
+  if (!it) return null;
+  const note = h("input", { type: "text", placeholder: "Changes requested (leave empty to approve)", "aria-label": `Review feedback for ${it.id}` });
+  const err = h("p", { class: "err", role: "alert" });
+  const btn = h("button", { type: "button", class: "primary" }, "Approve");
+  note.addEventListener("input", () => { btn.textContent = note.value.trim() ? "Request changes" : "Approve"; });
+  btn.addEventListener("click", async () => {
+    err.textContent = "";
+    btn.disabled = true;
+    const msg = note.value.trim() ? "Changes requested: " + note.value.trim() : "Approved. Release to the next stage.";
+    try { await actions.answer(it.id, msg); } catch (e) { err.textContent = e.message; } finally { btn.disabled = false; }
+  });
+  return h("div", { class: "doc-review", role: "region", "aria-label": "Mockup review" },
+    h("strong", {}, `${it.id} ready for review`), note, btn, err);
 }
 
 

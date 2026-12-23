@@ -15,7 +15,8 @@ import (
 )
 
 // The hive's own headless browser (tools/browser-mcp) is an MCP server over stdio. Each project gets an entry
-// "browser" in <root>/.kiro/settings/mcp.json, so kiro-cli starts it for the agents that list "@browser".
+// "browser" in <root>/.kiro/settings/mcp.json (for kiro-cli) and <root>/.gemini/mcp_config.json, plus the
+// user-level Antigravity config (~/.gemini/antigravity/mcp_config.json) for agy.
 
 const browserMarker = "SABIT_HIVE_MANAGED"
 
@@ -121,29 +122,77 @@ const (
 	RegSkipped   RegisterResult = "skipped" // dependencies not installed
 )
 
-// Register writes the "browser" entry into <root>/.kiro/settings/mcp.json and keeps every other server and
-// every other field of the file. saveDirs are the project folders the browser may save screenshots in.
+// agyMCPConfigPath returns the user-level Antigravity MCP config path. Overridden in tests.
+var agyMCPConfigPath = func() string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return ""
+	}
+	return filepath.Join(home, ".gemini", "antigravity", "mcp_config.json")
+}
+
+// Register writes the "browser" entry into <root>/.kiro/settings/mcp.json and <root>/.gemini/mcp_config.json,
+// keeping every other server and field intact. saveDirs are the project folders the browser may save screenshots in.
 func (b *BrowserMCP) Register(root string, saveDirs []string) (RegisterResult, error) {
-	if !b.Installed() {
-		return RegSkipped, nil
-	}
-	node, err := exec.LookPath("node")
-	if err != nil {
-		return RegSkipped, fmt.Errorf("node is not installed")
-	}
-	if abs, err := filepath.Abs(node); err == nil {
-		node = abs
-	}
-	script, err := filepath.Abs(b.script())
-	if err != nil {
+	node, script, err := b.resolvedCommand()
+	if err != nil || node == "" {
 		return RegSkipped, err
 	}
 	rootAbs, err := filepath.Abs(root)
 	if err != nil {
 		return RegSkipped, err
 	}
-	path := filepath.Join(rootAbs, ".kiro", "settings", "mcp.json")
+	envVars := map[string]string{
+		"BROWSER_MCP_ROOT":      rootAbs,
+		"BROWSER_MCP_SAVE_DIRS": strings.Join(saveDirs, ","),
+		browserMarker:           "1",
+	}
+	res, err := registerBrowserAt(filepath.Join(rootAbs, ".kiro", "settings", "mcp.json"), node, script, envVars)
+	if err != nil {
+		return res, err
+	}
+	// Best-effort workspace config for agy; keep kiro result as primary return value.
+	_, _ = registerBrowserAt(filepath.Join(rootAbs, ".gemini", "mcp_config.json"), node, script, envVars)
+	return res, nil
+}
 
+// RegisterAgyGlobal registers the "browser" entry in ~/.gemini/antigravity/mcp_config.json without
+// hardcoding BROWSER_MCP_ROOT so server.mjs resolves each project's root from process.cwd().
+func (b *BrowserMCP) RegisterAgyGlobal(saveDirs []string) (RegisterResult, error) {
+	cfgPath := agyMCPConfigPath()
+	if cfgPath == "" {
+		return RegSkipped, nil
+	}
+	node, script, err := b.resolvedCommand()
+	if err != nil || node == "" {
+		return RegSkipped, err
+	}
+	envVars := map[string]string{
+		"BROWSER_MCP_SAVE_DIRS": strings.Join(saveDirs, ","),
+		browserMarker:           "1",
+	}
+	return registerBrowserAt(cfgPath, node, script, envVars)
+}
+
+func (b *BrowserMCP) resolvedCommand() (node, script string, err error) {
+	if !b.Installed() {
+		return "", "", nil
+	}
+	node, err = exec.LookPath("node")
+	if err != nil {
+		return "", "", fmt.Errorf("node is not installed")
+	}
+	if abs, absErr := filepath.Abs(node); absErr == nil {
+		node = abs
+	}
+	script, err = filepath.Abs(b.script())
+	if err != nil {
+		return "", "", err
+	}
+	return node, script, nil
+}
+
+func registerBrowserAt(path, node, script string, envVars map[string]string) (RegisterResult, error) {
 	top := map[string]json.RawMessage{}
 	if data, err := os.ReadFile(path); err == nil {
 		if len(bytes.TrimSpace(data)) > 0 {
@@ -181,9 +230,9 @@ func (b *BrowserMCP) Register(root string, saveDirs []string) (RegisterResult, e
 	if env == nil {
 		env = map[string]any{}
 	}
-	env["BROWSER_MCP_ROOT"] = rootAbs
-	env["BROWSER_MCP_SAVE_DIRS"] = strings.Join(saveDirs, ",")
-	env[browserMarker] = "1"
+	for k, v := range envVars {
+		env[k] = v
+	}
 	entry["env"] = env
 
 	enc, err := json.Marshal(entry)
@@ -253,12 +302,18 @@ func (m *Manager) RegisterBrowser(p *Project) {
 	if m.Browser == nil || p == nil {
 		return
 	}
-	res, err := m.Browser.Register(p.Root, browserSaveDirs(p))
+	dirs := browserSaveDirs(p)
+	res, err := m.Browser.Register(p.Root, dirs)
 	switch {
 	case err != nil:
 		p.S.Hub.Emit(Event{Kind: "system", Text: "browser MCP: " + err.Error()})
 	case res == RegAdded || res == RegUpdated:
-		p.S.Hub.Emit(Event{Kind: "system", Text: "browser MCP registered in .kiro/settings/mcp.json"})
+		p.S.Hub.Emit(Event{Kind: "system", Text: "browser MCP registered in .kiro/settings/mcp.json and .gemini/mcp_config.json"})
+	}
+	if ares, aerr := m.Browser.RegisterAgyGlobal(dirs); aerr != nil {
+		p.S.Hub.Emit(Event{Kind: "system", Text: "browser MCP (agy): " + aerr.Error()})
+	} else if ares == RegAdded || ares == RegUpdated {
+		p.S.Hub.Emit(Event{Kind: "system", Text: "browser MCP registered for agy in ~/.gemini/antigravity/mcp_config.json"})
 	}
 }
 

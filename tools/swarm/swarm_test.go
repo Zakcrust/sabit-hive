@@ -2160,3 +2160,68 @@ func TestPresetWithAFieldThisBuildDoesNotKnowStillLoads(t *testing.T) {
 		t.Fatal("broken JSON accepted")
 	}
 }
+
+func TestLiveRunnerSwitch(t *testing.T) {
+	m := testManager(t)
+	m.CheckAgy = func() AgyStatus { return AgyStatus{OK: true, Version: "agy-test"} }
+	m.CheckKiro = func() KiroStatus { return KiroStatus{OK: true, Version: "kiro-test"} }
+
+	srv := &Server{M: m, Loopback: true}
+	h := srv.Handler()
+	do := func(method, path, body string) (int, string) {
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.Host = "localhost:1"
+		r.Header.Set("X-Swarm", "1")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code, w.Body.String()
+	}
+
+	if code, body := do("POST", "/api/projects", `{"name":"demo"}`); code != 200 {
+		t.Fatalf("create project %d %s", code, body)
+	}
+	p := m.Get("demo")
+	if p == nil {
+		t.Fatal("missing project demo")
+	}
+
+	code, body := do("GET", "/api/projects", "")
+	if code != 200 {
+		t.Fatalf("GET /api/projects %d %s", code, body)
+	}
+	var projResp struct {
+		Runner  string    `json:"runner"`
+		Runners []string  `json:"runners"`
+		CLI     CLIStatus `json:"cli"`
+	}
+	if err := json.Unmarshal([]byte(body), &projResp); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if projResp.Runner != "agy" || len(projResp.Runners) < 2 || !projResp.CLI.OK {
+		t.Fatalf("unexpected /api/projects response: %+v", projResp)
+	}
+
+	if code, body := do("POST", "/api/runner", `{"runner":"kiro"}`); code != 200 || !strings.Contains(body, `"runner":"kiro"`) {
+		t.Fatalf("POST /api/runner kiro: %d %s", code, body)
+	}
+	if got := m.GetRunnerKind(); got != "kiro" {
+		t.Fatalf("Manager.GetRunnerKind = %q, want kiro", got)
+	}
+	if _, ok := p.S.getRunner().(*KiroRunner); !ok {
+		t.Fatalf("Sched runner = %T, want *KiroRunner", p.S.getRunner())
+	}
+
+	if code, body := do("POST", "/api/runner", `{"runner":"agy"}`); code != 200 || !strings.Contains(body, `"runner":"agy"`) {
+		t.Fatalf("POST /api/runner agy: %d %s", code, body)
+	}
+	if _, ok := p.S.getRunner().(*AgyRunner); !ok {
+		t.Fatalf("Sched runner = %T, want *AgyRunner", p.S.getRunner())
+	}
+
+	if code, _ := do("POST", "/api/runner", `{"runner":"unknown-runner"}`); code != 400 {
+		t.Fatalf("POST /api/runner unknown: %d, want 400", code)
+	}
+	if got := m.GetRunnerKind(); got != "agy" {
+		t.Fatalf("Manager.GetRunnerKind changed after invalid switch: %q", got)
+	}
+}

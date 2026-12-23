@@ -8,6 +8,9 @@
     "shell",
     "@browser"
   ],
+  "allowedTools": [
+    "@browser"
+  ],
   "includeMcpJson": true,
   "resources": [
     "file://.agents/workflows/03-frontend.md",

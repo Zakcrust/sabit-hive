@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"testing"
 	"time"
 )
 
@@ -141,19 +140,4 @@ func logFigCraftStartup(runnerKind string) {
 		app = info.AppPath
 	}
 	log.Printf("figcraft: mcp=%v (%s), app=%s, link=%s", info.Configured, info.ConfigPath, app, conn)
-}
-
-// openFigCraftForAgent launches the standalone FigCraft app on macOS when swarm-ux starts
-// so the user can watch the design process. Skipped during `go test`.
-func openFigCraftForAgent(agent string) {
-	if agent != "swarm-ux" || testing.Testing() || runtime.GOOS != "darwin" {
-		return
-	}
-	app := findFigCraftApp()
-	if app == "" {
-		return
-	}
-	if err := exec.Command("open", "-a", app).Start(); err != nil {
-		log.Printf("figcraft: failed to open %s: %v", app, err)
-	}
 }

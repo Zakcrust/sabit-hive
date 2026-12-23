@@ -28,6 +28,10 @@ export function initAlerts() {
   function update() {
     const s = store.state;
     const out = [];
+    const cli = store.meta && store.meta.cli;
+    if (cli && !cli.ok) {
+      out.push({ key: `cli:${store.meta.runner || ""}`, tone: "stop", title: "Agents are on hold", text: cli.message || "Agent CLI is not ready.", sig: `${store.meta.runner}:${cli.message}` });
+    }
     for (const o of store.projects.filter((p) => p.name !== store.cur && p.escalated > 0)) {
       out.push({ key: `other:${o.name}`, tone: "stop", title: `${o.name} needs you`, text: `${o.escalated} ${o.escalated === 1 ? "item is" : "items are"} waiting for your decision.`, action: { label: `Open ${o.name}`, run: () => selectProject(o.name) }, sig: `${o.name}:${o.escalated}` });
     }

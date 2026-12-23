@@ -166,7 +166,7 @@ func serveDoc(root string, w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", ct)
 	// Pages and SVG can carry script: they render only inside a sandbox, never with this origin's rights.
 	if strings.HasPrefix(ct, "text/html") || ct == "image/svg+xml" {
-		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'self'")
+		w.Header().Set("Content-Security-Policy", "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'self'")
 	}
 	w.Write(b)
 }

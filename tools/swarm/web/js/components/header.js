@@ -15,6 +15,8 @@ export function initHeader() {
   const root = $("c-header");
   const select = h("select", { id: "project", "aria-label": "Project" });
   const title = h("span", { class: "project-name" });
+  const runnerBtn = h("button", { type: "button", id: "runner-btn", "aria-haspopup": "menu", "aria-expanded": "false", "aria-label": "Agent runner", title: "Switch agent runner for next runs (in-flight runs finish safely)", hidden: true }, h("span", { id: "runner-label" }, ""), h("span", { class: "caret", "aria-hidden": "true" }, "\u25be"));
+  const runnerMenu = h("div", { class: "menu runner-menu", id: "runner-menu", role: "menu", hidden: true });
   const pill = h("span", { class: "pill idle", id: "run-state", role: "status" });
   const pause = h("button", { type: "button", id: "toggle-run" }, "Pause");
   const goal = h("button", { type: "button", id: "new-goal", class: "primary" }, "New goal");
@@ -22,9 +24,21 @@ export function initHeader() {
   const menu = h("div", { class: "menu", id: "menu", role: "menu", hidden: true });
   root.replaceChildren(h("div", { class: "bar" },
     h("h1", {}, "Sabit ", h("span", { class: "hive" }, "Hive")), select, title, pill,
-    h("span", { class: "spacer" }), pause, goal, h("div", { class: "menu-wrap" }, more, menu)));
+    h("span", { class: "spacer" }), h("div", { class: "menu-wrap" }, runnerBtn, runnerMenu), pause, goal, h("div", { class: "menu-wrap" }, more, menu)));
 
   select.addEventListener("change", () => selectProject(select.value));
+  let switchingRunner = false;
+  function closeRunnerMenu() { runnerMenu.hidden = true; runnerBtn.setAttribute("aria-expanded", "false"); }
+  function openRunnerMenu() { closeMenu(); runnerMenu.hidden = false; runnerBtn.setAttribute("aria-expanded", "true"); (runnerMenu.querySelector("button:not(:disabled)") || runnerMenu).focus(); }
+  async function pickRunner(next) {
+    closeRunnerMenu();
+    if (switchingRunner || store.meta.monitorOnly || next === store.meta.runner) return;
+    switchingRunner = true;
+    update();
+    try { await actions.setRunner(next); }
+    finally { switchingRunner = false; update(); }
+  }
+  runnerBtn.addEventListener("click", () => (runnerMenu.hidden ? openRunnerMenu() : closeRunnerMenu()));
   goal.addEventListener("click", () => openGoalDialog());
   pause.addEventListener("click", () => (store.state && store.state.paused ? actions.resume() : actions.pause()));
 
@@ -45,16 +59,24 @@ export function initHeader() {
     browserItem, link);
 
   function closeMenu() { menu.hidden = true; more.setAttribute("aria-expanded", "false"); }
-  function openMenu() { menu.hidden = false; more.setAttribute("aria-expanded", "true"); (menu.querySelector("button:not(:disabled)") || menu).focus(); }
+  function openMenu() { closeRunnerMenu(); menu.hidden = false; more.setAttribute("aria-expanded", "true"); (menu.querySelector("button:not(:disabled)") || menu).focus(); }
   more.addEventListener("click", () => (menu.hidden ? openMenu() : closeMenu()));
-  document.addEventListener("click", (ev) => { if (!menu.hidden && !menu.contains(ev.target) && ev.target !== more && !more.contains(ev.target)) closeMenu(); });
-  menu.addEventListener("keydown", (ev) => {
-    if (ev.key === "Escape") { closeMenu(); more.focus(); return; }
-    const items = [...menu.querySelectorAll(".menu-item:not(:disabled)")];
-    const i = items.indexOf(document.activeElement);
-    if (ev.key === "ArrowDown") { ev.preventDefault(); items[(i + 1) % items.length].focus(); }
-    if (ev.key === "ArrowUp") { ev.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+  document.addEventListener("click", (ev) => {
+    if (!menu.hidden && !menu.contains(ev.target) && ev.target !== more && !more.contains(ev.target)) closeMenu();
+    if (!runnerMenu.hidden && !runnerMenu.contains(ev.target) && ev.target !== runnerBtn && !runnerBtn.contains(ev.target)) closeRunnerMenu();
   });
+  const bindMenuKeys = (el, opener, closer) => {
+    el.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") { closer(); opener.focus(); return; }
+      const items = [...el.querySelectorAll(".menu-item:not(:disabled)")];
+      if (!items.length) return;
+      const i = items.indexOf(document.activeElement);
+      if (ev.key === "ArrowDown") { ev.preventDefault(); items[(i + 1) % items.length].focus(); }
+      if (ev.key === "ArrowUp") { ev.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    });
+  };
+  bindMenuKeys(menu, more, closeMenu);
+  bindMenuKeys(runnerMenu, runnerBtn, closeRunnerMenu);
 
   async function loadBrowser() {
     try { browser = await getJSON("/api/browser"); } catch { return; }
@@ -89,6 +111,25 @@ export function initHeader() {
     setHidden(select, !many);
     setHidden(title, many || !projects.length);
     setText(title, store.cur || "");
+
+    const runners = store.meta.runners || [];
+    const curRunner = store.meta.runner || "";
+    memo(runnerMenu, "opts", runners.join("|") + "#" + curRunner + "#" + switchingRunner + "#" + ro, () => {
+      reconcile(runnerMenu, runners, {
+        key: (r) => r,
+        sig: (r) => `${r}:${r === curRunner}:${switchingRunner || ro}`,
+        create: (r) => h("button", { type: "button", role: "menuitemradio", class: "menu-item", onclick: () => pickRunner(r) }, h("span", {}, r), h("small", {}, "")),
+        update: (b, r) => {
+          const on = r === curRunner;
+          setAttr(b, "aria-checked", on ? "true" : "false");
+          b.disabled = switchingRunner || ro;
+          setText(b.children[1], on ? "Active · applies to next runs" : "Switch for next runs");
+        },
+      });
+    });
+    setHidden(runnerBtn, runners.length === 0);
+    runnerBtn.disabled = switchingRunner || ro;
+    setText($("runner-label"), switchingRunner ? "Switching…" : (curRunner || "Agent"));
 
     const st = store.state;
     const p = pillOf(st, info(), store.conn);
