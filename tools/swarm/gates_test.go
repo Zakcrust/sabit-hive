@@ -352,3 +352,60 @@ func TestApprovedFirstBatchLocksTheDesignSystem(t *testing.T) {
 		t.Fatal("approving the first batch must lock the design system")
 	}
 }
+
+func TestStderrReasonDropsLogChatter(t *testing.T) {
+	in := "Cannot open directory /x/ssl/certs to load OpenSSL certificates.\n[ERROR] (node:2943333) ExperimentalWarning: SQLite is an experimental feature\n(Use `node --trace-warnings ...` to show where the warning was created)\n[INFO] fs.workflow.recipes.readDir.ok {}\nError: auth token expired\n[INFO] more\n"
+	if got := stderrReason(in); got != "Error: auth token expired" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestUsageLimitPausesEveryProjectAndCountsNothing(t *testing.T) {
+	m := testManager(t)
+	fake, _ := filepath.Abs("testdata/fake-kiro.py")
+	t.Setenv("SWARM_KIRO_BIN", fake)
+	t.Setenv("FAKE_SCENARIO", "limit")
+	m.NewRunner = func(root string) Runner { return newKiroRunner(root) }
+	a, err := m.Create("quota-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := m.Create("quota-b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitSetup(t, a)
+	waitSetup(t, b)
+	m.stop(a)
+	m.stop(b)
+	p := filepath.Join(a.Root, "docs", "backlog", "BL-001-x.md")
+	writeFile(t, p, "---\nid: BL-001\ntitle: X\nstage: userdocs\nowner: swarm-tech-writer\nstatus: ready\n---\n\n## Handoff log\n| Date | From | To | Done | Next agent must know |\n|---|---|---|---|---|\n| | | | | |\n")
+	drive(t, a.S, 5)
+	runs := 0
+	var end Event
+	for _, e := range a.S.Hub.Since(0, 0) {
+		if e.Kind == "run_start" {
+			runs++
+		}
+		if e.Kind == "run_end" {
+			end = e
+		}
+	}
+	if runs != 1 {
+		t.Fatalf("after the limit no further run may start: %d runs", runs)
+	}
+	if !strings.Contains(end.Text, "monthly usage limit") || strings.Contains(end.Text, "ExperimentalWarning") || strings.Contains(end.Text, "MCP server") {
+		t.Fatalf("the run must report Kiro's own reason: %q", end.Text)
+	}
+	if fm := frontMatter(mustRead(t, p)); fm["status"] != "ready" || a.S.attempts["BL-001"] != 0 {
+		t.Fatalf("the item must not be blamed: %v attempts %d", fm, a.S.attempts["BL-001"])
+	}
+	for _, pr := range []*Project{a, b} {
+		pr.S.mu.Lock()
+		paused, why := pr.S.paused, pr.S.pauseReason
+		pr.S.mu.Unlock()
+		if !paused || !strings.HasPrefix(why, "E6: the agent CLI's usage limit") {
+			t.Fatalf("%s must be paused with E6: %v %q", pr.Name, paused, why)
+		}
+	}
+}

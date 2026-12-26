@@ -96,6 +96,7 @@ Every agent run's task ends with facts the scheduler already has: the role's wri
 
 - **Question hops** (`maxQuestionHops`, default 3, negative off): each time a `blocked` item is routed to `swarm-po` counts as one hop at that stage. One more `blocked` after the cap escalates as E5. The user's reply resets hops, gate bounces and stage runs.
 - **Session resume** (`resumeSessions`, Kiro only, off by default): a role's next run on the same item and stage continues its previous session (`kiro-cli --resume-id`) instead of re-reading everything, for at most 4 runs, then starts fresh. A failed run, or a new stage, starts cold. The backlog item stays the only record.
+- **Usage limit**: when the agent CLI says the account is out of quota (Kiro: `UsageLimitReachedError`, HTTP 402 `ServiceQuotaExceededException`), the run is not counted against its item and every project pauses with E6, which sends the paused email. Press Resume once the limit is lifted. A failed run reports the CLI's own error message when it gave one, and otherwise its stderr without log chatter (`[INFO]` lines, the Node.js SQLite warning).
 - **Leftover processes**: at start-up the hive kills agent processes whose run tag belongs to a hive process that no longer exists.
 
 ## Checkpoint commits and media

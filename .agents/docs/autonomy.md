@@ -34,7 +34,7 @@ Set `status: escalated` and `escalation: "E<n>: the one decision needed, with yo
 | E3 | Legal, compliance, security, or privacy exposure the docs do not settle (personal data, payments, licensing, weakening auth). |
 | E4 | A business fact that cannot be inferred and is costly to get wrong: pricing, money movement, contract terms, a commitment to a third party. |
 | E5 | Same item, three runs in a row without progress. Raised by the runner. |
-| E6 | The credit budget is reached. Raised by the runner, which pauses. |
+| E6 | The credit budget is reached, or the agent CLI reports that the account's usage limit is used up. Raised by the runner, which pauses (every project, for the usage limit). |
 | E7 | The environment is broken: toolchain, Docker, database, network, or changes in the repo nobody on the team made. |
 | E8 | Mockup review. Every finished mockup batch waits for the user before the item leaves the `mockup` stage, in every autonomy mode. Raised by the scheduler (`mockupReview` in `swarm.config.json`, default on). The reply is an approval or a list of changes. |
 

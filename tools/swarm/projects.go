@@ -330,7 +330,24 @@ func (m *Manager) build(root string) (*Project, error) {
 	s := newSched(root, cfg, hub, m.newRunner(root))
 	s.P = pr
 	s.Gate = m.gate
+	s.OnLimit = m.limitReached
 	return &Project{Name: meta.Name, Root: root, Meta: meta, S: s, Preset: pr}, nil
+}
+
+// limitReached pauses every project: the usage limit belongs to the account, so every run would fail the same way
+// and count as a failure of whatever item it was on. A project already paused keeps its own reason.
+func (m *Manager) limitReached(reason string) {
+	for _, p := range m.list() {
+		if p.S == nil {
+			continue
+		}
+		p.S.mu.Lock()
+		paused := p.S.paused
+		p.S.mu.Unlock()
+		if !paused {
+			p.S.Pause(reason)
+		}
+	}
 }
 
 func (m *Manager) Get(name string) *Project {

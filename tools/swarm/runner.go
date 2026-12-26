@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -36,6 +37,38 @@ type RunResult struct {
 	Err     string
 	// SessionID is the Kiro session the run used, so a later run can resume it.
 	SessionID string
+	// Limit means the account's usage limit or quota stopped the run. It says nothing about the item, so the
+	// scheduler does not count it against the item; it pauses every project instead.
+	Limit bool
+	// Reported is an error the CLI itself put in its output stream (Kiro displayError, runError).
+	Reported string
+}
+
+// usageLimit reports whether an error text is the agent CLI refusing work because the account's usage limit or
+// quota is used up (Kiro: HTTP 402 ServiceQuotaExceededException, UsageLimitReachedError).
+func usageLimit(text string) bool {
+	t := strings.ToLower(text)
+	for _, k := range []string{"usagelimitreached", "usage limit", "servicequotaexceeded", "monthly_request_count", "quota exceeded", "insufficient credits"} {
+		if strings.Contains(t, k) {
+			return true
+		}
+	}
+	return false
+}
+
+// stderrNoise matches the lines agent CLIs print on stderr that never explain a failure: log chatter, the
+// Node.js experimental warning and the certificate notice.
+var stderrNoise = regexp.MustCompile(`^(\[(INFO|DEBUG|TRACE)\]|\[ERROR\] \(node:\d+\) ExperimentalWarning|\(Use ` + "`node --trace-warnings" + `|Cannot open directory .* to load OpenSSL certificates)`)
+
+// stderrReason is the last few stderr lines that are not noise.
+func stderrReason(s string) string {
+	var keep []string
+	for _, l := range strings.Split(s, "\n") {
+		if t := strings.TrimSpace(l); t != "" && !stderrNoise.MatchString(t) {
+			keep = append(keep, t)
+		}
+	}
+	return lastLines(strings.Join(keep, "\n"), 6)
 }
 
 // Runner starts one headless agent CLI process per run.
@@ -312,12 +345,19 @@ func runCLI(ctx context.Context, bin string, args []string, root, runID string, 
 		res.Err = "run timed out or was cancelled"
 	} else if werr != nil {
 		res.OK = false
-		// What the process said on stderr is the real reason; "stream ended" only describes the symptom.
-		if detail := strings.TrimSpace(lastLines(stderr.String(), 6)); detail != "" {
+		// An error the CLI reported in its own stream is the real reason. Otherwise what it said on stderr,
+		// without log chatter; "stream ended" only describes the symptom.
+		switch detail := stderrReason(stderr.String()); {
+		case res.Reported != "":
+			res.Err = fmt.Sprintf("%v: %s", werr, res.Reported)
+		case detail != "":
 			res.Err = fmt.Sprintf("%v: %s", werr, detail)
-		} else if res.Err == "" {
+		case res.Err == "":
 			res.Err = werr.Error()
 		}
+	}
+	if !res.OK && usageLimit(res.Err+"\n"+res.Reported) {
+		res.Limit = true
 	}
 	return res
 }
@@ -524,6 +564,21 @@ type kiroSessionRef struct {
 	SessionID string `json:"sessionId"`
 }
 
+// kiroDisplayError is the error Kiro shows the user, sent as a session_info_update (a usage limit, an MCP server
+// that failed to connect). ErrorType names it.
+type kiroDisplayError struct {
+	Update struct {
+		Meta struct {
+			Kiro struct {
+				DisplayError *struct {
+					Message   string `json:"message"`
+					ErrorType string `json:"errorType"`
+				} `json:"displayError"`
+			} `json:"kiro"`
+		} `json:"_meta"`
+	} `json:"update"`
+}
+
 type kiroUpdateData struct {
 	Update struct {
 		Kind       string `json:"sessionUpdate"`
@@ -600,6 +655,18 @@ func parseKiroStream(r io.Reader, base Event, emit func(Event)) RunResult {
 					}
 					up := u.Update
 					switch up.Kind {
+					case "session_info_update":
+						var de kiroDisplayError
+						if json.Unmarshal(sl.Data, &de) == nil && de.Update.Meta.Kiro.DisplayError != nil {
+							d := de.Update.Meta.Kiro.DisplayError
+							// An MCP server that fails to connect is shown too, but the run goes on without it.
+							if d.ErrorType != "mcp_connection_error" && d.Message != "" {
+								res.Reported = d.Message
+								if d.ErrorType == "UsageLimitReachedError" {
+									res.Limit = true
+								}
+							}
+						}
 					case "agent_message_chunk":
 						var c struct {
 							Update struct {
@@ -653,6 +720,7 @@ func parseKiroStream(r io.Reader, base Event, emit func(Event)) RunResult {
 						flush()
 						res.OK = false
 						res.Err = re.Message
+						res.Reported = re.Message
 						finished = true
 					}
 				}

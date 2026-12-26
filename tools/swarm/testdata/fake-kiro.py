@@ -36,6 +36,13 @@ def handoff(t, frm, to, done, nxt):
     return "\n".join(lines) + "## Questions" + tail
 
 emit({"type": "runStarted", "data": {}})
+if os.environ.get("FAKE_SCENARIO") == "limit":
+    # What kiro-cli 3.x does when the account's monthly limit is used up: log chatter on stderr, the real
+    # reason only as a displayError in the stream, then exit 1 without runFinished.
+    sys.stderr.write("[ERROR] (node:1) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n(Use `node --trace-warnings ...` to show where the warning was created)\n[INFO] fs.workflow.recipes.readDir.ok {\"system\":\"fs\"}\n")
+    upd(sessionUpdate="session_info_update", _meta={"kiro": {"kind": "display_error", "displayError": {"message": "MCP server \"x\" failed to connect", "errorType": "mcp_connection_error"}}})
+    upd(sessionUpdate="session_info_update", _meta={"kiro": {"kind": "display_error", "displayError": {"message": "You've reached your monthly usage limit. Please return next month to continue building.", "errorType": "UsageLimitReachedError"}}})
+    sys.exit(1)
 upd(sessionUpdate="agent_message_chunk", content={"type": "text", "text": f"{agent} {mode}"})
 
 if m and os.path.exists(m.group(0)):

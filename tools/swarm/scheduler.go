@@ -127,6 +127,9 @@ type Sched struct {
 	P *Preset
 	// Gate, when set, returns a reason to hold all runs (for example an unusable agy CLI).
 	Gate func() string
+	// OnLimit is called when a run stopped because the account's usage limit is reached. The Manager pauses
+	// every project; a Sched without one pauses itself.
+	OnLimit func(reason string)
 
 	mu          sync.Mutex
 	inflight    map[string]bool
@@ -424,6 +427,15 @@ func (s *Sched) start(ctx context.Context, key string, spec RunSpec, before *Ite
 		s.mu.Unlock()
 		s.Hub.Emit(Event{Run: id, Agent: spec.Agent, Item: spec.Item, Kind: "run_end", Status: status, Text: clip(firstNonEmpty(res.Err, res.Final), 600), Credits: res.Credits, Model: spec.Model})
 
+		if res.Limit && !res.OK {
+			reason := "E6: the agent CLI's usage limit is reached, so no run can do any work: " + clip(firstNonEmpty(res.Reported, res.Err), 300) +
+				". Nothing is counted against the item. Resume when the limit is lifted (a new billing period or more credits)."
+			if s.OnLimit != nil {
+				s.OnLimit(reason)
+			} else {
+				s.Pause(reason)
+			}
+		}
 		if before != nil {
 			s.noteSession(spec, *before, res)
 			s.afterRun(*before, res)
@@ -520,6 +532,9 @@ func (s *Sched) afterRun(before Item, res RunResult) {
 	if after.Status == "escalated" && before.Status != "escalated" {
 		s.Hub.Emit(Event{Item: after.ID, Kind: "escalation", Text: after.Escalation, Agent: after.Owner})
 	}
+	if res.Limit && !res.OK {
+		return // the account is out of quota: the item did nothing wrong
+	}
 	s.mu.Lock()
 	if !res.OK || after.Hash == before.Hash {
 		s.attempts[before.ID]++
@@ -544,6 +559,9 @@ func (s *Sched) afterGoal(rel string, res RunResult) {
 	defer s.mu.Unlock()
 	if frontMatter(string(b))["status"] != "new" {
 		s.attempts[key] = 0
+		return
+	}
+	if res.Limit && !res.OK {
 		return
 	}
 	s.attempts[key]++
