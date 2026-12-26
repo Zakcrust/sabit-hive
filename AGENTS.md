@@ -37,7 +37,7 @@ make backlog      # backlog items by stage, owner, status
 make hive        # run the agent team + web monitor on http://127.0.0.1:7777
 ```
 
-Other targets: `make prod-build|prod-migrate|prod-up` (UAT/prod under pm2, see `deployment.md`), `make gen` (sqlc + TS API types), `make db-ddl` (dump schema to `docs/database/schema.sql`), `make mockups-index`. See `Makefile`.
+Other targets: `make prod-build|prod-migrate|prod-up` (UAT/prod under pm2) and `make prod-launch` (Cloudflare DNS, nginx, certbot TLS; see `deployment.md`), `make gen` (sqlc + TS API types), `make db-ddl` (dump schema to `docs/database/schema.sql`), `make mockups-index`. See `Makefile`.
 
 ## Workflows (`.agents/workflows/`)
 

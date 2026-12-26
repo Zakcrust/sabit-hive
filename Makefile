@@ -17,7 +17,7 @@ PM2_NAME ?= $(notdir $(CURDIR))
 export PM2_NAME WITH_WEB
 
 .PHONY: doc-text doc-shots test-shots test-e2e figcraft-setup prod-build prod-migrate prod-up prod-down prod-logs prod-ps help init setup dev dev-api dev-web db-up db-down migrate-up migrate-down migrate-new gen db-ddl db-ddl-check \
-        lint lint-api lint-web test test-api test-web docs-lint docs-serve mockups-index skills-update trace-check backlog hive hive-monitor hive-test hive-install hive-uninstall hive-start hive-stop hive-restart hive-status hive-logs verify browser-setup browser-check browser-test site-publish
+        lint lint-api lint-web test test-api test-web docs-lint docs-serve mockups-index skills-update trace-check backlog hive hive-monitor hive-test prod-launch hive-install hive-uninstall hive-start hive-stop hive-restart hive-status hive-logs verify browser-setup browser-check browser-test site-publish
 
 help: ## List targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-16s %s\n",$$1,$$2}'
@@ -156,6 +156,8 @@ prod-up: ## Point dist/current at TAG and start or reload pm2 (rollback: make pr
 	ln -sfn releases/$(TAG) dist/current
 	$(PROD) pm2 startOrReload ecosystem.config.cjs --update-env
 	$(PROD) pm2 save
+prod-launch: ## Public hostname for the release: Cloudflare DNS, nginx, certbot TLS, HTTPS check (STEP=dns|nginx|cert|check|render)
+	ENV_FILE=$(ENV_FILE) ./scripts/prod-launch.sh $(or $(STEP),all)
 prod-down: ## Stop and remove this app's pm2 processes (releases and data kept)
 	-$(PROD) sh -c 'pm2 delete "$$PM2_NAME-api" "$$PM2_NAME-web"'
 prod-logs: ## Follow pm2 logs for this app

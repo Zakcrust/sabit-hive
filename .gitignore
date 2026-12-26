@@ -10,6 +10,7 @@ docs/design/mockups/**/screenshots/*.tmp.png
 .env.*
 !.env.example
 !.env.prod.example
+!.env.cloudflare.example
 
 # swarm runtime (event log, not source)
 .swarm/

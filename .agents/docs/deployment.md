@@ -29,6 +29,29 @@ make prod-ps | prod-logs | prod-down
 
 UAT is the same recipe with `ENV_FILE=.env.uat`. Use a different `PM2_NAME`, `API_PORT`, `WEB_PORT` and database for each environment on one host. Pass the same `WITH_WEB` to `prod-up` every time; without it the web process is not in the process file and `pm2 startOrReload` leaves it as is. `APP_ENV` accepts only `dev` or `prod`; UAT runs as `prod`.
 
+## Launch: DNS, nginx and TLS
+
+`make prod-launch` puts a running release on its public hostname. Run it on the server after `make prod-up`, as a user that can `sudo` (nginx and certbot need root, so an agent run cannot do it).
+
+```bash
+cp .env.cloudflare.example .env.cloudflare      # CLOUDFLARE_API_TOKEN, scoped to the zone (Edit zone DNS)
+# in .env.prod: ORIGIN=https://app.example.com, CERTBOT_EMAIL=..., PUBLIC_API_BASE_URL= (empty), optional API_DOMAIN
+make prod-launch ENV_FILE=.env.prod WITH_WEB=1
+```
+
+What it does, in order, stopping at the first failure:
+
+1. **Preflight.** `curl`, `jq`, `dig`, `python3`, `nginx`, `certbot` and `sudo` exist, and the API (`127.0.0.1:API_PORT/v1/health`) and, with `WITH_WEB=1`, the web app (`127.0.0.1:WEB_PORT/healthz`) answer.
+2. **DNS.** Creates or updates an A record for the hostname in `ORIGIN` (and `API_DOMAIN`) in Cloudflare, pointing at this server's public IPv4 (`SERVER_IP` overrides the detection). The zone is the longest zone name the hostname ends with, or `CLOUDFLARE_ZONE_ID`. The first launch sets the record DNS-only and waits until 1.1.1.1 answers with the address (`DNS_WAIT_SECONDS`, default 300), so Let's Encrypt reaches this server directly. A CNAME with the same name stops the launch.
+3. **nginx.** Writes `/etc/nginx/sites-available/<host>` from `infra/nginx/app.conf.tmpl`, links it, runs `nginx -t` and reloads. `/v1/` goes to the API, everything else to the web app (to the API when `WITH_WEB` is not set), and `API_DOMAIN` serves only the API. Before a certificate exists only the port 80 block is written. A site file the script did not write (no `SABIT-PROD-LAUNCH` marker) is never replaced, and a failed `nginx -t` restores the previous file.
+4. **Certificate.** `certbot certonly --webroot` for every hostname into `/etc/letsencrypt/live/<host>`, with `CERTBOT_EMAIL`, `--keep-until-expiring` and a deploy hook that reloads nginx. The certbot timer renews it; both server blocks keep `/.well-known/acme-challenge/`, so renewal also works behind the Cloudflare proxy. Then the full HTTPS site is written.
+5. **Proxy.** With `CF_PROXIED=true` (default) the record is switched to proxied, and the zone's SSL mode is checked: it must be **Full (strict)**. The script only warns, because the mode applies to the whole zone. `CF_PROXIED=false` keeps it DNS-only.
+6. **Check.** `https://<host>/v1/health` (and `/healthz` with `WITH_WEB=1`, and `API_DOMAIN`) must return 200.
+
+Each step runs alone with `STEP=dns|nginx|cert|check`, and `STEP=render` prints the nginx file without changing anything. Everything can be run again: records are updated in place, the certificate is kept until it is due, and the site file is rewritten from the template. Change the template, not `/etc/nginx`.
+
+The Cloudflare token lives in `.env.cloudflare` (or `CLOUDFLARE_API_TOKEN` in the shell), never in `.env.prod`, because pm2 passes every variable of that file to the API.
+
 ## Web app (SvelteKit)
 - Opt in with `WITH_WEB=1`. pm2 starts it with `PORT=WEB_PORT` and `HOST=WEB_BIND` (default `127.0.0.1:3000`).
 - `ORIGIN` must equal the public URL users type (scheme, host, port). SvelteKit rejects form POSTs otherwise.
@@ -49,4 +72,4 @@ UAT is the same recipe with `ENV_FILE=.env.uat`. Use a different `PM2_NAME`, `AP
 - pm2 does not harden the process (no read-only filesystem, no dropped capabilities). Run it as a non-root user.
 
 ## Not covered (TBD-important, decide per project)
-CI pipeline and artifact storage, TLS and reverse proxy, secrets store (env files are the minimum), database backups and managed-database choice, metrics and log shipping (pm2 logs are in `~/.pm2/logs`; add `pm2-logrotate`). Record each decision in an ADR when it is made.
+CI pipeline and artifact storage, secrets store (env files are the minimum), database backups and managed-database choice, metrics and log shipping (pm2 logs are in `~/.pm2/logs`; add `pm2-logrotate`). Record each decision in an ADR when it is made.

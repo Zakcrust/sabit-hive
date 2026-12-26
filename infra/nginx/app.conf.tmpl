@@ -1,0 +1,115 @@
+# Written by scripts/prod-launch.sh for {{DOMAIN}} ({{STAGE}} stage). Edit infra/nginx/app.conf.tmpl and rerun
+# `make prod-launch STEP=nginx` instead of editing this file: the next launch replaces it.
+# SABIT-PROD-LAUNCH
+#
+# One hostname for the browser: /v1/ goes to the Go API (127.0.0.1:{{API_PORT}}), everything else to
+# {{ROOT_UPSTREAM_NOTE}}. The browser talks to its own origin, so the API needs no CORS.
+# The app's env file must say ORIGIN=https://{{DOMAIN}} and PUBLIC_API_BASE_URL= (empty).
+#
+# Behind Cloudflare: proxied record with SSL mode Full (strict). Port 80 keeps the ACME challenge, and so does
+# 443, because Cloudflare may redirect the renewal check to https before it reaches this server.
+
+map $http_upgrade ${{SLUG}}_connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+limit_req_zone $binary_remote_addr zone={{SLUG}}_per_ip:10m rate=20r/s;
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name {{SERVER_NAMES}};
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+{{TLS_BEGIN}}
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name {{DOMAIN}};
+
+    ssl_certificate     /etc/letsencrypt/live/{{DOMAIN}}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{{DOMAIN}}/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_session_cache   shared:{{SLUG}}_tls:10m;
+    ssl_session_timeout 1h;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "same-origin" always;
+
+    client_max_body_size {{MAX_BODY}};
+    # Behind Cloudflare this keys on the edge address, so it is a loose brake, not a per-visitor limit.
+    limit_req zone={{SLUG}}_per_ip burst=40 nodelay;
+    limit_req_status 429;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location /v1/ {
+        proxy_pass http://127.0.0.1:{{API_PORT}};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 60s;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:{{ROOT_PORT}};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection ${{SLUG}}_connection_upgrade;
+        proxy_read_timeout 60s;
+    }
+}
+{{TLS_END}}
+{{API_BEGIN}}
+# {{API_DOMAIN}}: the API alone, for direct clients such as curl or a mobile app. A browser page on
+# {{DOMAIN}} should use /v1/ on its own origin instead (the API sends no CORS headers).
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name {{API_DOMAIN}};
+
+    ssl_certificate     /etc/letsencrypt/live/{{DOMAIN}}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{{DOMAIN}}/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_session_cache   shared:{{SLUG}}_tls:10m;
+    ssl_session_timeout 1h;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+
+    client_max_body_size {{MAX_BODY}};
+    limit_req zone={{SLUG}}_per_ip burst=40 nodelay;
+    limit_req_status 429;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:{{API_PORT}};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 60s;
+    }
+}
+{{API_END}}
