@@ -142,5 +142,29 @@
       "goal": "cheap"
     },
     "default": "standard"
-  }
+  },
+  "gates": [
+    {
+      "stage": "mockup",
+      "status": "needs-review",
+      "checks": [
+        "html-craft",
+        "viewports",
+        "copy-inventory",
+        "variants",
+        "critique@swarm-critic",
+        "critique-fixes"
+      ],
+      "returnTo": "swarm-ux"
+    },
+    {
+      "stage": "verify",
+      "status": "ready",
+      "owner": "swarm-qa",
+      "checks": [
+        "cmd:make verify"
+      ],
+      "returnTo": "@sender"
+    }
+  ]
 }

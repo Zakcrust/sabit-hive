@@ -175,12 +175,13 @@ function evNode(e) {
   if (e.run) who.append(h("span", {}, e.run));
   let body;
   switch (e.kind) {
-    case "run_start": body = h("div", { class: "body" }, `Started ${e.text}`, more("Task", e.detail)); break;
+    case "run_start": body = h("div", { class: "body" }, `Started ${e.text}${e.status === "resumed" ? ", resumed session" : ""}`, more("Task", e.detail)); break;
     case "run_end": body = h("div", { class: "body" }, `${e.status === "ok" ? "Finished" : "Failed"}${e.credits ? `, ${e.credits.toFixed(2)} credits` : ""}`, more("Result", e.text)); break;
     case "handoff": body = h("div", { class: "body" }, `${short(e.from)} to ${short(e.to)}: ${e.text}`, e.detail ? h("div", { class: "meta" }, `Next: ${e.detail}`) : null); break;
     case "question": body = h("div", { class: "body" }, `${short(e.from)} asks ${short(e.to)}: ${e.text}`); break;
     case "answer": body = h("div", { class: "body" }, `${short(e.from)} answers ${short(e.to)}: ${e.text}`); break;
     case "escalation": body = h("div", { class: "body" }, e.text); break;
+    case "gate": body = h("div", { class: "body" }, e.status === "passed" ? `Checks passed at ${e.text.replace(/^gate passed at /, "")}` : `${e.text}${e.to ? `, back to ${short(e.to)}` : ""}`, more("Findings", e.detail)); break;
     case "message": {
       body = h("div", { class: "body md" });
       renderMarkdown(e.text || "", body, "");

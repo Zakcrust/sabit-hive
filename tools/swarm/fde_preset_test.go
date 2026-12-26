@@ -35,7 +35,7 @@ func TestFDEPreset(t *testing.T) {
 	}
 	// every agent of the base team exists here, its prompt starts with the base prompt, and the extra write scopes are there
 	base_, _ := filepath.Glob(filepath.Join(hive, ".kiro", "agents", "swarm-*.json"))
-	if len(base_) != 9 {
+	if len(base_) != 10 {
 		t.Fatalf("base agents %d", len(base_))
 	}
 	for _, f := range base_ {

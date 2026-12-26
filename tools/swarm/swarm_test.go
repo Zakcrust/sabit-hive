@@ -1453,7 +1453,9 @@ func TestProjectWithoutAPresetStillRuns(t *testing.T) {
 	m2.stop(p)
 
 	// a spec goal goes to done and a patch goal takes the short path, on the legacy project
-	s := newSched(root, defaultConfig(), p.S.Hub, m.NewRunner(root))
+	cfg := defaultConfig()
+	cfg.CommandGates = false // the copied template has no node_modules; the fake agents write no code to verify
+	s := newSched(root, cfg, p.S.Hub, m.NewRunner(root))
 	s.Roles = p.S.Roles
 	if _, err := s.AddGoal("Build a thing"); err != nil {
 		t.Fatal(err)

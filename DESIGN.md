@@ -34,14 +34,27 @@ TBD-critical. One row per token. The token names must match `frontend/src/lib/sh
 
 Every text and background pair must meet WCAG AA contrast. Record checked pairs here.
 
+## Surface mode and style dials
+TBD-critical. The scheduler copies these lines into the locked design system after the first approved batch.
+
+- Surface mode: TBD (`Persuade` | `Operate` | `Read` | `Experience`; per screen kind if it differs)
+- Energy: TBD (`calm` | `balanced` | `expressive`)
+- Density: TBD (`airy` | `comfortable` | `compact`)
+- Motion: TBD (`still` | `subtle` | `tactile`)
+- Typography: TBD (`editorial` | `geometric` | `humanist` | `mono-tech`)
+- Palette mode: TBD (`monochrome-accent` | `warm-paper` | `high-contrast` | `dark-studio` | `vivid-brand`)
+
 ## Typography
-TBD-critical: font families (display, body), type scale, line heights.
+TBD-critical: font families (display, body) by exact name, type scale ratio (for example 1.25 or 1.333), display line height (1.05-1.15), body line height (1.5-1.6), measure (65-72ch). Mockups may use only the fonts named here; the scheduler rejects others.
 
 ## Spacing, radius, elevation
-TBD-important.
+TBD-important: spacing scale (4/8 px steps), gap between groups at least twice the gap inside a group, radius scale, one elevation layer (hairline border or one shadow, not both nested).
 
 ## Motion
-TBD-optional: durations, easing, what may animate. Respect `prefers-reduced-motion`.
+TBD-optional: one authored motion signature, durations, easing, what may animate. Respect `prefers-reduced-motion`.
+
+## Signature element
+TBD-important: the one element that makes this product recognisable (a layout move, a type treatment, a data mark). Not a logo.
 
 ## Iconography and imagery
 TBD-optional.

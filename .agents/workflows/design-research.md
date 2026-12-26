@@ -34,7 +34,8 @@ Amendments to an approved mockup (backlog size S) need no feature file. The proj
 ## After research
 - `DESIGN.md` is built from the research and cites it (Purpose, Audience, Tone, Color roles, Typography, Spacing, Component notes, Do and Don't). Values appear once.
 - Mockups follow `.agents/workflows/mockup.md`.
-- Before handing over, run a **self-critique**: open each mockup at 360 and 1280 px, test it against every principle and every state, and append a "Critique" section to `notes.md` listing what you changed because of it and what remains weak. A critique that finds nothing is not accepted.
+- Before handing over, run a **self-check**: open each mockup at 360 and 1280 px, test it against every principle and every state, and note in `notes.md` what you changed because of it. The scheduler then checks the batch in code, and the independent `swarm-critic` writes `critique.md` in each MK folder; answer every `FAIL:` under `## Critique fixes` in `notes.md`.
+- **Once the design system is locked** (`docs/design/design-system.md`, written by the scheduler after the first approved batch), the project-level file is not rewritten for later batches: write only the feature file, and reuse the locked tokens.
 
 ## Review package for the user
 The handoff row lists: the research file, the decision record, each MK id, and three sentences on what the user should look for. The user reviews in the monitor (Docs tab, Mockup gallery) and replies to the escalation. Their reply is authoritative.

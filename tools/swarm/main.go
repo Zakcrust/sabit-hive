@@ -84,6 +84,9 @@ func main() {
 	// In monitor-only mode it is only read.
 	go subs.Run(ctx, seedFromEnv())
 	if !*noRun {
+		if n := reapOrphans(); n > 0 {
+			log.Printf("stopped %d agent processes left over from an earlier hive that is no longer running", n)
+		}
 		logFigCraftStartup(mgr.GetRunnerKind())
 		go mgr.RegisterAllBrowsers(ctx, log.Printf)
 		go mgr.Watch(ctx)

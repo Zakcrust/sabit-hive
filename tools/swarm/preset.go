@@ -165,6 +165,8 @@ type Preset struct {
 	RouterEscalations []string `json:"routerEscalations,omitempty"`
 	// Models chooses the model per run (Kiro runner only). Absent means every run uses the CLI's default.
 	Models *ModelPolicy `json:"models,omitempty"`
+	// Gates are checks the scheduler runs in Go before an item moves on (gates.go). Optional.
+	Gates []StageGate `json:"gates,omitempty"`
 }
 
 var escalationCode = regexp.MustCompile(`^E[0-9]{1,2}$`)
@@ -307,6 +309,11 @@ func (p *Preset) validate() error {
 		}
 		if g.Check != "" && g.Check != "design-research" {
 			return fmt.Errorf("reviewGate check %q is unknown", g.Check)
+		}
+	}
+	for _, g := range p.Gates {
+		if err := g.validate(p); err != nil {
+			return err
 		}
 	}
 	if p.Models != nil {

@@ -71,3 +71,43 @@ func reapTag(tag string) int {
 	}
 	return n
 }
+
+// reapOrphans kills agent processes left behind by a hive that is no longer running: their run tag starts with
+// the pid of a hive process that has exited. Runs of a hive that is still alive (another instance, a test) are
+// left alone. It returns how many processes it signalled.
+func reapOrphans() int {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return 0
+	}
+	prefix := []byte(runTagEnv + "=")
+	self := os.Getpid()
+	n := 0
+	for _, e := range entries {
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil || pid == self {
+			continue
+		}
+		env, err := os.ReadFile("/proc/" + e.Name() + "/environ")
+		if err != nil {
+			continue
+		}
+		for _, kv := range bytes.Split(env, []byte{0}) {
+			if !bytes.HasPrefix(kv, prefix) {
+				continue
+			}
+			owner, _, _ := bytes.Cut(kv[len(prefix):], []byte("-"))
+			opid, err := strconv.Atoi(string(owner))
+			if err != nil || opid == self {
+				break
+			}
+			if _, err := os.Stat("/proc/" + strconv.Itoa(opid)); os.IsNotExist(err) {
+				if syscall.Kill(pid, syscall.SIGKILL) == nil {
+					n++
+				}
+			}
+			break
+		}
+	}
+	return n
+}

@@ -141,7 +141,12 @@ type Sched struct {
 	dayCredits  float64
 	dayPaused   bool
 	dayOverride string
-	stageRuns   map[string]int // "BL-001|build" -> runs started at that stage, for MaxRunsPerStage
+	stageRuns   map[string]int    // "BL-001|build" -> runs started at that stage, for MaxRunsPerStage
+	gatePassed  map[string]string // item id -> file hash the item's gate last passed at
+	gateFails   map[string]int    // "BL-001|mockup" -> gate failures in a row at that stage
+	hops        map[string]int    // "BL-001|api" -> question rounds routed at that stage
+	lastErr     map[string]string // item id -> error of the newest failed run, told to the next run
+	sessions    map[string]*sessionState
 	now         func() time.Time
 	paused      bool
 	pauseReason string
@@ -174,7 +179,8 @@ func newSched(root string, cfg Config, hub *Hub, r Runner) *Sched {
 		roles[strings.TrimSuffix(filepath.Base(p), ".json")] = true
 	}
 	s := &Sched{Root: root, Cfg: cfg, Hub: hub, Runner: r, Roles: roles, P: defaultPreset(), now: time.Now,
-		inflight: map[string]bool{}, running: map[string]*RunInfo{}, attempts: map[string]int{}, seenProblem: map[string]bool{}, stageRuns: map[string]int{}}
+		inflight: map[string]bool{}, running: map[string]*RunInfo{}, attempts: map[string]int{}, seenProblem: map[string]bool{}, stageRuns: map[string]int{},
+		gatePassed: map[string]string{}, gateFails: map[string]int{}, hops: map[string]int{}, lastErr: map[string]string{}, sessions: map[string]*sessionState{}}
 	s.day = s.today()
 	for _, e := range hub.Since(0, 0) {
 		// Run ids continue after the highest one in the log, so a restart does not reuse r0001.
@@ -305,7 +311,30 @@ func (s *Sched) Tick(ctx context.Context) {
 				continue
 			}
 		}
+		if g := s.P.gateFor(it); g != nil {
+			s.mu.Lock()
+			passed := s.gatePassed[it.ID] == it.Hash
+			busy := s.inflight[it.ID]
+			s.mu.Unlock()
+			if busy {
+				continue
+			}
+			if !passed {
+				s.startGate(ctx, it, g)
+				continue
+			}
+		}
 		a := s.P.decide(it, s.Cfg, s.Roles)
+		if a.Kind == "run" && it.Status == "blocked" && s.Cfg.MaxQuestionHops > 0 {
+			s.mu.Lock()
+			hk := it.ID + "|" + it.Stage
+			over := !s.inflight[it.ID] && s.hops[hk] >= s.Cfg.MaxQuestionHops
+			s.mu.Unlock()
+			if over {
+				s.escalate(it, fmt.Sprintf("E5: %d question rounds at stage %s and the item is blocked again. Recommended: read the Questions table and answer the open question yourself.", s.Cfg.MaxQuestionHops, it.Stage))
+				continue
+			}
+		}
 		switch a.Kind {
 		case "escalate":
 			s.escalate(it, a.Reason)
@@ -320,6 +349,9 @@ func (s *Sched) Tick(ctx context.Context) {
 			if ok && !capped {
 				s.inflight[it.ID] = true
 				s.stageRuns[sk]++
+				if it.Status == "blocked" {
+					s.hops[sk]++
+				}
 			}
 			failures := s.attempts[it.ID]
 			s.mu.Unlock()
@@ -329,8 +361,9 @@ func (s *Sched) Tick(ctx context.Context) {
 			}
 			if ok {
 				it := it
-				spec := RunSpec{Agent: a.Agent, Item: it.ID, Mode: a.Mode, Task: s.P.buildTask(it, a, s.Cfg)}
+				spec := RunSpec{Agent: a.Agent, Item: it.ID, Mode: a.Mode, Task: s.P.buildTask(it, a, s.Cfg) + s.runBrief(it, a)}
 				s.modelFor(&spec, failures)
+				s.resumeFor(&spec, it)
 				s.start(ctx, it.ID, spec, &it)
 			}
 		}
@@ -345,7 +378,11 @@ func (s *Sched) start(ctx context.Context, key string, spec RunSpec, before *Ite
 	s.running[id] = ri
 	s.mu.Unlock()
 
-	s.Hub.Emit(Event{Run: id, Agent: spec.Agent, Item: spec.Item, Kind: "run_start", Text: spec.Mode, Detail: clip(spec.Task, 1200), Model: spec.Model})
+	startStatus := ""
+	if spec.ResumeID != "" {
+		startStatus = "resumed"
+	}
+	s.Hub.Emit(Event{Run: id, Agent: spec.Agent, Item: spec.Item, Kind: "run_start", Text: spec.Mode, Detail: clip(spec.Task, 16000), Model: spec.Model, Status: startStatus})
 	s.wg.Add(1)
 	go func() {
 		defer s.wg.Done()
@@ -388,6 +425,7 @@ func (s *Sched) start(ctx context.Context, key string, spec RunSpec, before *Ite
 		s.Hub.Emit(Event{Run: id, Agent: spec.Agent, Item: spec.Item, Kind: "run_end", Status: status, Text: clip(firstNonEmpty(res.Err, res.Final), 600), Credits: res.Credits, Model: spec.Model})
 
 		if before != nil {
+			s.noteSession(spec, *before, res)
 			s.afterRun(*before, res)
 		} else if strings.HasPrefix(key, "goal:") {
 			s.afterGoal(strings.TrimPrefix(key, "goal:"), res)
@@ -467,6 +505,18 @@ func (s *Sched) afterRun(before Item, res RunResult) {
 		return
 	}
 	s.emitInteractions(before, after)
+	s.mu.Lock()
+	if res.OK {
+		delete(s.lastErr, before.ID)
+	} else {
+		s.lastErr[before.ID] = firstNonEmpty(res.Err, "run failed")
+	}
+	s.mu.Unlock()
+	if isMockupReviewReply(before) && before.Stage == s.reviewStage() && after.Stage != before.Stage {
+		if p := lockDesignSystem(s.Root, before.ID, batchMockups(s.Root, before)); p != "" {
+			s.Hub.Emit(Event{Item: before.ID, Kind: "system", Text: "design system locked: " + p, Detail: "Later mockup batches inherit it and skip variants and project research."})
+		}
+	}
 	if after.Status == "escalated" && before.Status != "escalated" {
 		s.Hub.Emit(Event{Item: after.ID, Kind: "escalation", Text: after.Escalation, Agent: after.Owner})
 	}
@@ -646,11 +696,16 @@ func (s *Sched) Answer(id, text string) error {
 		if err := writeAtomic(p, []byte(t)); err != nil {
 			return err
 		}
+		if strings.HasPrefix(it.Escalation, "E8") {
+			rememberTaste(s.Root, id, strings.Join(mockupID.FindAllString(it.Escalation, -1), ", "), text)
+		}
 		s.mu.Lock()
 		s.attempts[id] = 0
-		for k := range s.stageRuns { // the user's reply gives the item a fresh run budget
-			if strings.HasPrefix(k, id+"|") {
-				delete(s.stageRuns, k)
+		for _, m := range []map[string]int{s.stageRuns, s.hops, s.gateFails} { // the user's reply gives the item a fresh budget
+			for k := range m {
+				if strings.HasPrefix(k, id+"|") {
+					delete(m, k)
+				}
 			}
 		}
 		s.mu.Unlock()

@@ -1,6 +1,6 @@
 # Sabit Hive (the agent swarm)
 
-Nine agents (`.agents/agents/*/agent.md` for Antigravity `agy`, and `.kiro/agents/*.json` for Kiro `kiro-cli`), one per role, run by a small scheduler (`tools/swarm`) that also serves a web monitor and an optional Telegram bot. The scheduler is plain Go with no model calls: it reads the backlog, starts the agent that owns the next step as its own `agy -p` or `kiro-cli chat` process (configured via `SWARM_RUNNER=auto|agy|kiro` or `--runner`), and records everything that happens. The user gives goals and answers urgent escalations (via web monitor or Telegram). Nothing else needs them. See `autonomy.md`.
+Ten agents (`.agents/agents/*/agent.md` for Antigravity `agy`, and `.kiro/agents/*.json` for Kiro `kiro-cli`), one per role, run by a small scheduler (`tools/swarm`) that also serves a web monitor and an optional Telegram bot. The scheduler is plain Go with no model calls: it reads the backlog, starts the agent that owns the next step as its own `agy -p` or `kiro-cli chat` process (configured via `SWARM_RUNNER=auto|agy|kiro` or `--runner`), and records everything that happens. The user gives goals and answers urgent escalations (via web monitor or Telegram). Nothing else needs them. See `autonomy.md`.
 
 ## Projects
 
@@ -16,6 +16,7 @@ The scheduler runs many projects, each in `<projectsDir>/<name>` with its own ba
 | `swarm-architect` | `docs/api/**`, `docs/database/**`, `docs/diagrams/**`, `docs/adr/**`, `backend/db/migrations/**` | `02-backend` steps 1-6 |
 | `swarm-backend` | `backend/**` except migrations | `02-backend` steps 7-11 |
 | `swarm-frontend` | `frontend/**` except `schema.d.ts` | `03-frontend` |
+| `swarm-critic` | `docs/design/mockups/*/critique.md`. Audits each mockup batch it did not draw: PASS/FAIL per section, citing selectors. Edits no mockup. | `mockup` (critique) |
 | `swarm-qa` | `docs/backlog/reports/**`, test files. Never fixes product code. | `04-verify` |
 | `swarm-tech-writer` | `docs/user/**` | `05-user-docs` |
 | `swarm-master` | Full shell and file access, used only for what the user's newest reply authorises. Runs only when the newest handoff row is the user's reply (an item handed to it by another agent goes to `swarm-po`, which escalates for a yes). A destructive step (force-push, `rm -rf`, dropping data, `sudo`) needs the reply to name it. Writes no product code unless the reply says to. | `autonomy.md` |
@@ -62,7 +63,40 @@ Patch rules:
 5. After each run it compares the item with its state before. New handoff rows, questions and answers become interaction events. Three runs in a row with no change or a failure escalate as E5.
 6. A new `spec` goal (from the monitor) is planned by `swarm-po` into backlog items. A `patch` goal becomes one item directly, without a run.
 
-Settings are in `swarm.config.json`: `autonomy` (`full` or `gated`), `maxAttempts`, `parallel`, `maxCredits` (0 = no cap; the swarm pauses with E6 when reached), `maxCreditsPerDay`, `maxRunsPerStage`, `pollSeconds`, `runTimeoutMinutes`.
+Settings are in `swarm.config.json`: `maxGateBounces` (default 4), `maxQuestionHops` (default 3), `resumeSessions` (default off), `commandGates` (default on; false skips `cmd:` gate checks), `autonomy` (`full` or `gated`), `maxAttempts`, `parallel`, `maxCredits` (0 = no cap; the swarm pauses with E6 when reached), `maxCreditsPerDay`, `maxRunsPerStage`, `pollSeconds`, `runTimeoutMinutes`.
+
+## Stage gates (checks in code)
+
+A preset can list `gates`: checks the scheduler runs in Go, with no model call, when an item reaches a `stage` with a `status` (and optionally an `owner`). Checks run in order and the first that fails decides: the item goes back to `returnTo` (`@sender` is whoever wrote the newest handoff row) with a `swarm-scheduler` handoff row listing every finding, and the next run's task says why. A pass is remembered until the item file changes. After `maxGateBounces` failures in a row at one stage the item escalates as E5. The monitor shows each result as a `gate` event, and the status panel counts decisions made in code against agent runs.
+
+The software-engineering preset has two:
+
+| Where | Checks | On failure |
+|---|---|---|
+| `mockup`, `needs-review` | `html-craft`, `viewports`, `copy-inventory`, `variants`, `critique@swarm-critic`, `critique-fixes` | back to `swarm-ux`; a missing critique goes to `swarm-critic` |
+| `verify`, `ready`, owner `swarm-qa` | `cmd:make verify` | back to the developer, before QA spends a run; full output in `.swarm/gates/` |
+
+- `html-craft`: in each mockup of the batch (the MK ids in the newest handoff row), no Inter unless `DESIGN.md` names it, no font or `:root` hex color that `DESIGN.md` does not declare, no empty `icon`/`avatar`/`placeholder` element, no emoji icons, no `#10B981` with `#F5F5F5`, no nested bordered `.panel > .card`.
+- `viewports`: `screenshots/360.png`, `768.png`, `1280.png`. The scheduler renders missing ones itself with headless Chromium (`make browser-setup`, or `SWARM_CHROME_BIN`).
+- `copy-inventory`: `notes.md` has a copy inventory table and a Delivery Gate report.
+- `variants`: while `docs/design/design-system.md` does not exist, the batch offers at least two `variants/*.html` whose layout fingerprints (layout declarations and structural element counts) differ, so a recolored copy fails. Variants present later must also differ.
+- `critique` / `critique-fixes`: every mockup has a `critique.md` from `swarm-critic`, and every `FAIL:` line in it is answered under `## Critique fixes` in `notes.md` (matched by its keywords).
+- `cmd:<command>`: runs without a shell in the project root and needs exit code 0. Shell syntax and destructive commands (`rm -r`, force push, `reset --hard`, `clean`, `sudo`, `drop table`) are refused when the preset loads. A `make` target in a project without a `Makefile` is skipped. `design-research` is also available as a check.
+
+## Design system lock and taste memory
+
+- When the user approves a batch (E8) and the item leaves the mockup stage, the scheduler copies the approved mockup's `:root` tokens and font links, plus the surface mode and style dials from `DESIGN.md`, into `docs/design/design-system.md`, once. Later batches reuse it exactly, skip variants, and write only the feature research note. Changing the direction needs a decision record and the user's yes; then delete the file.
+- Every E8 reply that asks for changes is appended, in the user's words, to `docs/design/TASTE.md` under `## Learned feedback` (newest 30). `swarm-ux` and `swarm-critic` are told to read it.
+
+## Run brief
+
+Every agent run's task ends with facts the scheduler already has: the role's write scope (from its `.kiro/agents` definition), the artifacts the item links, whether the design system is locked and `TASTE.md` exists (design roles), the previous run's error, and a note when the last handoff row is a gate result. The task text is shown in full in the run's `run_start` event.
+
+## Loops and sessions
+
+- **Question hops** (`maxQuestionHops`, default 3, negative off): each time a `blocked` item is routed to `swarm-po` counts as one hop at that stage. One more `blocked` after the cap escalates as E5. The user's reply resets hops, gate bounces and stage runs.
+- **Session resume** (`resumeSessions`, Kiro only, off by default): a role's next run on the same item and stage continues its previous session (`kiro-cli --resume-id`) instead of re-reading everything, for at most 4 runs, then starts fresh. A failed run, or a new stage, starts cold. The backlog item stays the only record.
+- **Leftover processes**: at start-up the hive kills agent processes whose run tag belongs to a hive process that no longer exists.
 
 ## Checkpoint commits and media
 
@@ -144,7 +178,7 @@ The hive emails you when a project needs a decision: an item goes `escalated` (E
 ## Limits
 
 - Runs are sequential by default (`parallel: 1`). With `parallel > 1` different items run at once in the same working tree; concurrent git operations can collide, so use it only for items that touch different areas.
-- Agents have no memory between runs. The backlog item is the memory.
+- Agents have no memory between runs unless `resumeSessions` is on, and then only within one stage. The backlog item is the memory.
 - Each run spends credits. Set `maxCredits` for unattended runs.
 - Autonomy removes the user's approvals, not the checks: the PO reviews the artifacts and QA verifies independently. Review `docs/decisions/` for assumptions the team made.
 

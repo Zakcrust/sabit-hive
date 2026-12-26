@@ -32,6 +32,18 @@ type Config struct {
 	MaxRunsPerStage int `json:"maxRunsPerStage"`
 	// AutoCommit commits the working tree after every run that changed files (checkpoint.go). On by default.
 	AutoCommit bool `json:"autoCommit"`
+	// MaxGateBounces escalates an item with E5 once a preset gate (gates.go) has sent it back this many times in a
+	// row at one stage. Default 4.
+	MaxGateBounces int `json:"maxGateBounces"`
+	// MaxQuestionHops escalates an item with E5 after this many question rounds (status blocked, routed by the
+	// router) at one stage. It stops agents asking each other in circles. Default 3, negative turns it off.
+	MaxQuestionHops int `json:"maxQuestionHops"`
+	// ResumeSessions lets a role's next run on the same item and stage continue its previous Kiro session
+	// (kiro-cli --resume-id) instead of starting cold, for at most maxSessionTurns runs. Off by default.
+	ResumeSessions bool `json:"resumeSessions"`
+	// CommandGates runs the preset's cmd: gate checks (make verify before QA). On by default; false skips them,
+	// for a project whose toolchain is not installed on this machine.
+	CommandGates bool `json:"commandGates"`
 
 	// Hive-level only (ignored in a project's own swarm.config.json).
 	// ProjectsDir is where every project lives, one folder each. "~" is the home
@@ -43,7 +55,7 @@ type Config struct {
 
 func defaultConfig() Config {
 	return Config{Autonomy: "full", MaxAttempts: 3, Parallel: 1, PollSeconds: 5, RunTimeoutMinutes: 45, IdleMinutes: 8, MockupReview: true, ProjectsDir: "~/sabit-hive-project",
-		MaxCreditsPerDay: 1000, MaxRunsPerStage: 15, AutoCommit: true}
+		MaxCreditsPerDay: 1000, MaxRunsPerStage: 15, AutoCommit: true, MaxGateBounces: 4, MaxQuestionHops: 3, CommandGates: true}
 }
 
 func loadConfig(root string) (Config, error) {
@@ -75,6 +87,12 @@ func loadConfig(root string) (Config, error) {
 	}
 	if c.IdleMinutes == 0 {
 		c.IdleMinutes = 8
+	}
+	if c.MaxGateBounces < 1 {
+		c.MaxGateBounces = 4
+	}
+	if c.MaxQuestionHops == 0 {
+		c.MaxQuestionHops = 3
 	}
 	if c.ProjectsDir == "" {
 		c.ProjectsDir = "~/sabit-hive-project"

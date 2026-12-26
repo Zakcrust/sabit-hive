@@ -67,7 +67,8 @@ export function initNow() {
         .map(([k, label, n]) => h("li", { class: "t-" + k }, h("b", {}, n), " " + label)));
     });
     setText(credits, `Credits today ${(s.dayCredits || 0).toFixed(1)}` + (s.maxCreditsPerDay ? ` of ${s.maxCreditsPerDay}` : "")
-      + (s.maxCredits ? `, session ${s.credits.toFixed(1)} of ${s.maxCredits}` : "") + ` \u00b7 autonomy ${s.autonomy}`);
+      + (s.maxCredits ? `, session ${s.credits.toFixed(1)} of ${s.maxCredits}` : "") + ` \u00b7 autonomy ${s.autonomy}`
+      + (s.efficiency && s.efficiency.codeDecisions ? ` \u00b7 ${s.efficiency.codeDecisions} decided in code, ${s.efficiency.runs} agent runs` : ""));
 
     // The stage strip: one chip per stage, with how many items are there and one flag word.
     const running = runningItemIds(s);

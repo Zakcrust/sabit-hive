@@ -1,0 +1,120 @@
+{
+  "name": "swarm-critic",
+  "description": "Independent design critic. Audits each mockup batch against DESIGN.md, the locked design system, TASTE.md and the craft rubric, with PASS/FAIL per section citing selectors. Read-only except its critique files.",
+  "prompt": "file://./prompts/swarm-critic.md",
+  "tools": [
+    "read",
+    "write",
+    "shell",
+    "@browser"
+  ],
+  "allowedTools": [
+    "@browser"
+  ],
+  "includeMcpJson": true,
+  "resources": [
+    "file://.agents/workflows/mockup.md",
+    "file://DESIGN.md",
+    "file://.agents/skills/antislop/SKILL.md",
+    "file://.agents/skills/antislop-ui/SKILL.md",
+    "file://.agents/skills/antislop-human/SKILL.md",
+    "file://.agents/skills/antislop-layoutmobile/SKILL.md",
+    "file://.agents/skills/antislop-extended-ux/SKILL.md",
+    "file://.agents/skills/impeccable/reference/craft-floor.md",
+    "file://.agents/skills/impeccable/reference/critique-rubric.md",
+    "file://.agents/docs/autonomy.md"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": [
+          "**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "docs/backlog/BL-*.md",
+          "docs/design/mockups/*/critique.md"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "**"
+        ],
+        "exclude": [
+          "docs/backlog/BL-*.md",
+          "docs/design/mockups/*/critique.md"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "git status*",
+          "git diff*",
+          "git log*",
+          "git show*",
+          "cat *",
+          "ls*",
+          "head *",
+          "tail *",
+          "grep *",
+          "rg *",
+          "wc *",
+          "diff *",
+          "sed -n *",
+          "python3 .agents/skills/antislop-human/contrast-check.py *",
+          "date *",
+          "find *",
+          "git ls-files*",
+          "git branch --show-current",
+          "git rev-parse*",
+          "which *",
+          "pwd",
+          "echo *",
+          "cut *",
+          "sort *",
+          "uniq *",
+          "tr *",
+          "sha256sum *",
+          "md5sum *",
+          "sleep *"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "rm -rf *",
+          "git push --force*",
+          "git push -f*",
+          "git reset --hard*",
+          "git clean*",
+          "sudo *",
+          "find * -delete*",
+          "find * -exec*",
+          "find * -execdir*",
+          "find * -ok*",
+          "find * -fprint*",
+          "sort * -o *",
+          "sort -o *"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "web_fetch",
+        "effect": "allow"
+      },
+      {
+        "capability": "web_search",
+        "effect": "allow"
+      }
+    ]
+  },
+  "welcomeMessage": "Name the backlog item with the mockup batch to audit."
+}

@@ -25,6 +25,8 @@ type RunSpec struct {
 	// Idle ends the run when the agent has been silent this long with no tool call in
 	// flight (zero: never). The scheduler sets it from idleMinutes for every agent.
 	Idle time.Duration
+	// ResumeID continues an earlier Kiro session (kiro-cli --resume-id) instead of starting cold.
+	ResumeID string
 }
 
 type RunResult struct {
@@ -32,6 +34,8 @@ type RunResult struct {
 	Credits float64
 	Final   string
 	Err     string
+	// SessionID is the Kiro session the run used, so a later run can resume it.
+	SessionID string
 }
 
 // Runner starts one headless agent CLI process per run.
@@ -335,6 +339,9 @@ func kiroArgs(spec RunSpec) []string {
 	if spec.Effort != "" {
 		args = append(args, "--effort", spec.Effort)
 	}
+	if spec.ResumeID != "" {
+		args = append(args, "--resume-id", spec.ResumeID)
+	}
 	return append(args, spec.Task)
 }
 
@@ -513,6 +520,10 @@ type kiroStreamLine struct {
 	Data json.RawMessage `json:"data"`
 }
 
+type kiroSessionRef struct {
+	SessionID string `json:"sessionId"`
+}
+
 type kiroUpdateData struct {
 	Update struct {
 		Kind       string `json:"sessionUpdate"`
@@ -575,6 +586,12 @@ func parseKiroStream(r io.Reader, base Event, emit func(Event)) RunResult {
 		if len(line) > 0 {
 			var sl kiroStreamLine
 			if json.Unmarshal(line, &sl) == nil {
+				if res.SessionID == "" {
+					var ref kiroSessionRef
+					if json.Unmarshal(sl.Data, &ref) == nil && ref.SessionID != "" {
+						res.SessionID = ref.SessionID
+					}
+				}
 				switch sl.Type {
 				case "sessionUpdate":
 					var u kiroUpdateData

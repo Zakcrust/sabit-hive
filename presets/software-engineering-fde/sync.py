@@ -58,6 +58,7 @@ Before handing to QA, run `make live-verify ITEM=BL-###` when `docs/verification
 """,
     "swarm-frontend": "",
     "swarm-ux": "",
+    "swarm-critic": "",
     "swarm-qa": HEAD + """Live verification is part of `verify` (`.agents/workflows/04b-live-verify.md`). For every acceptance criterion an HTTP call can show, write a case in `docs/verification/BL-###.json` and run `make live-verify ITEM=BL-###`. It builds the backend, starts it on a free port, records every request and real response in `docs/backlog/reports/BL-###-live.md`, stops it, and exits non-zero on a failed expectation. That command is finite: it is the one allowed way to run the service. Never change an expectation to match a wrong answer. In your verify report, map every acceptance criterion to its evidence: live case id, test, e2e run or screenshot, and list the criteria that are not live-verified with the evidence used instead.
 
 Integrations: prove `.agents/docs/integrations.md` rules 3 to 6 with tests that drive the fake into 429, 5xx and timeouts, and a duplicate write that produces one side effect. Run `make integration-check`.

@@ -28,7 +28,9 @@ Assign the next ID `MK-###`. Create `docs/design/mockups/MK-###-slug/`:
 |---|---|
 | `index.html` | Static, self-contained HTML + CSS. Token variables at the top of one `<style>`. Mobile first with a 360 / 768 / 1280 px layout. Real, plausible content. No JS unless it shows an interaction state. |
 | `states/` | Optional extra HTML for empty, error, loading |
-| `screenshots/` | `360.png`, `768.png`, `1280.png` when a browser is available |
+| `screenshots/` | `360.png`, `768.png`, `1280.png`. The scheduler renders any that are missing |
+| `variants/` | First batch only: `variant-a.html`, `variant-b.html` (optional `variant-c.html`), divergent directions |
+| `critique.md` | Written by `swarm-critic`, not by the designer |
 | `notes.md` | Template below |
 
 `notes.md` template:
@@ -41,9 +43,13 @@ Components used (shared vs feature-specific):
 Data fields -> API fields (operationId.field), TBD if the API does not exist yet:
 Responsive behavior:
 Accessibility notes (focus order, landmarks, contrast pairs):
-Mode per screen (operate | persuade):
+Surface mode per screen (Persuade | Operate | Read | Experience; copy density operate | persuade):
+Style dials (energy, density, motion, typography, palette mode), from DESIGN.md:
 Copy inventory (antislop-extended-ux table: location, text, role, words, why it stays; words before and after cuts):
 Open questions (TBD-*):
+
+## Critique fixes
+One line per FAIL in critique.md: what you changed, in the critic's words.
 ```
 
 Rules:
@@ -57,7 +63,7 @@ Rules:
 Run the antislop Delivery Gate and the `antislop-extended-ux` supplement on each mockup and include both PASS/FAIL reports at the bottom of `notes.md`. Fix every FAIL. Check at 360 and 1280 px.
 
 ### 5. Approval
-Run the self-critique from `design-research.md`, then hand over with `status: needs-review`. In the swarm, the scheduler escalates every finished mockup batch to the user as **E8** before any later stage starts, regardless of autonomy mode. The user reviews in the monitor and replies. On "approved", set `Status: approved` in `notes.md` and run `make mockups-index`. If the user asks for changes, edit in place; if a change alters an approved mockup's meaning, bump to `MK-###` revision `r2` in `notes.md`, do not silently overwrite.
+Run the self-check from `design-research.md`, then hand over with `status: needs-review`. In the swarm, the scheduler first runs the mockup gates in code (see `.agents/docs/swarm.md`, Stage gates), then `swarm-critic` writes `critique.md` per mockup; fix every `FAIL:` and answer it under `## Critique fixes` in `notes.md`. On the first batch of a project (no `docs/design/design-system.md` yet), offer 2 or 3 divergent directions in `variants/` and build `index.html` from the one you recommend; the user's E8 reply picks. After that approval the scheduler locks the tokens in `docs/design/design-system.md` and appends any change request to `docs/design/TASTE.md`. In the swarm, the scheduler escalates every finished mockup batch to the user as **E8** before any later stage starts, regardless of autonomy mode. The user reviews in the monitor and replies. On "approved", set `Status: approved` in `notes.md` and run `make mockups-index`. If the user asks for changes, edit in place; if a change alters an approved mockup's meaning, bump to `MK-###` revision `r2` in `notes.md`, do not silently overwrite.
 
 ### 6. Hand-off
 Link the IDs in the requirement (`Mockups:` field). The frontend workflow reads `index.html`, `notes.md` and the tokens.
@@ -68,5 +74,5 @@ Link the IDs in the requirement (`Mockups:` field). The frontend workflow reads 
 - [ ] Every screen and state in the inventory has an approved `MK-###`
 - [ ] Each `notes.md` has a Delivery Gate = PASS
 - [ ] `INDEX.md` regenerated
-- [ ] Each `notes.md` has a Critique section
+- [ ] Each MK folder has a `critique.md` from `swarm-critic`, and `notes.md` answers its FAILs under `## Critique fixes`
 - [ ] The user approved the batch (E8 reply)

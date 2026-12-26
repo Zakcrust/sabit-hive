@@ -74,6 +74,7 @@ type State struct {
 	Goals       []Goal       `json:"goals"`
 	Problems    []Problem    `json:"problems"`
 	Preset      *Preset      `json:"preset"`
+	Efficiency  Efficiency   `json:"efficiency"`
 }
 
 func (v *Server) state(s *Sched) State {
@@ -109,6 +110,7 @@ func (v *Server) state(s *Sched) State {
 	}
 	st.Runs = append([]RunInfo{}, runs...)
 	st.LastSeq = s.Hub.LastSeq()
+	st.Efficiency = efficiency(s.Hub.Since(0, 0))
 	if st.Items == nil {
 		st.Items = []Item{}
 	}
