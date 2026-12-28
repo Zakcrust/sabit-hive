@@ -41,3 +41,5 @@ docs/backlog/reports/**/*.webp
 docs/backlog/reports/**/*.gif
 docs/backlog/reports/**/*.mp4
 docs/backlog/reports/**/*.webm
+# a stray build of the scheduler (go build in tools/swarm); the service uses tools/swarm/bin/
+tools/swarm/swarm
