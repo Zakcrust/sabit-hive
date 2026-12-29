@@ -1,0 +1,217 @@
+openapi: 3.0.3
+info:
+  title: Sabit Hive monitor API (Git tab, REQ-002)
+  version: 0.1.0
+  description: 'Loopback-only. Every POST needs the X-Swarm: 1 header and is refused in monitor-only mode. Other monitor routes
+    are not described here.'
+paths:
+  /api/projects/{p}/git/status:
+    get:
+      operationId: getProjectGitStatus
+      summary: Branch, dirty counts, ahead/behind, last commit, origin and token state
+      parameters:
+      - &id001
+        $ref: '#/components/parameters/p'
+      responses:
+        '200':
+          description: ok
+        '404':
+          description: no such project
+  /api/projects/{p}/git/commits:
+    get:
+      operationId: listProjectCommits
+      summary: 50 commits per page, with `more`
+      parameters:
+      - *id001
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+      - name: ref
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: ok
+        '400':
+          description: bad ref
+        '409':
+          description: not a repository
+  /api/projects/{p}/git/commits/{sha}:
+    get:
+      operationId: getProjectCommit
+      summary: Message, files and diff (cut at 1 MB)
+      parameters:
+      - *id001
+      - name: sha
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[0-9a-f]{7,40}$
+      responses:
+        '200':
+          description: ok
+        '400':
+          description: bad hash
+        '404':
+          description: no such commit
+  /api/projects/{p}/git/branches:
+    get:
+      operationId: listProjectBranches
+      summary: Local and remote branches
+      parameters:
+      - *id001
+      responses:
+        '200':
+          description: ok
+  /api/projects/{p}/git/changes:
+    get:
+      operationId: listProjectChanges
+      summary: Changed files in the working tree
+      parameters:
+      - *id001
+      responses:
+        '200':
+          description: ok
+  /api/projects/{p}/git/changes/diff:
+    get:
+      operationId: getProjectChangeDiff
+      summary: Diff of one changed file, or a note (binary, over 1 MB, not a regular file)
+      parameters:
+      - *id001
+      - name: path
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: ok
+        '400':
+          description: path outside the repository
+        '404':
+          description: not a changed file
+  /api/projects/{p}/git/tree:
+    get:
+      operationId: listProjectGitTree
+      summary: Entries of a folder at HEAD
+      parameters:
+      - *id001
+      - name: path
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: ok
+        '400':
+          description: bad path
+        '404':
+          description: no such folder
+  /api/projects/{p}/git/file:
+    get:
+      operationId: getProjectGitFile
+      summary: A tracked file at HEAD, or a note
+      parameters:
+      - *id001
+      - name: path
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: ok
+        '400':
+          description: bad path
+        '404':
+          description: no such file
+  /api/projects/{p}/git/remote:
+    post:
+      operationId: setProjectGitRemote
+      summary: Add or change origin (github.com addresses without credentials)
+      parameters:
+      - *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - url
+              properties:
+                url:
+                  type: string
+      responses:
+        '200':
+          description: new status
+        '400':
+          description: not a github.com address, or it contains credentials
+  /api/projects/{p}/git/token:
+    post:
+      operationId: setProjectGitToken
+      summary: Store this project's GitHub token. The value is never returned.
+      parameters:
+      - *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - token
+              properties:
+                token:
+                  type: string
+                  writeOnly: true
+      responses:
+        '200':
+          description: '{token:{set,last4}}'
+        '400':
+          description: not a token
+  /api/projects/{p}/git/token/delete:
+    post:
+      operationId: deleteProjectGitToken
+      summary: Remove the token
+      parameters:
+      - *id001
+      responses:
+        '200':
+          description: removed
+  /api/projects/{p}/git/token/test:
+    post:
+      operationId: testProjectGitToken
+      summary: GET /user and GET /repos/{owner}/{repo} on GitHub. Nothing is written.
+      parameters:
+      - *id001
+      responses:
+        '200':
+          description: valid, login, expiry, repo reachable
+        '409':
+          description: no token
+  /api/projects/{p}/git/fetch:
+    post:
+      operationId: fetchProjectGitRemote
+      summary: git fetch origin (remote-tracking refs only)
+      parameters:
+      - *id001
+      responses:
+        '200':
+          description: new status
+        '400':
+          description: no origin
+        '500':
+          description: git failed, token redacted
+components:
+  parameters:
+    p:
+      name: p
+      in: path
+      required: true
+      schema:
+        type: string

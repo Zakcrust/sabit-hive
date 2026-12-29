@@ -50,6 +50,7 @@ Run these inside a software project folder.
 | `make doc-text`, `doc-shots` | Read a running page as text, take user-doc screenshots |
 | `make verify` | The definition-of-done gate. `STRICT=1` makes a skipped database check fail |
 | `make prod-build`, `prod-migrate`, `prod-up`, `prod-down`, `prod-logs`, `prod-ps` | Release to pm2 |
+| `make prod-launch` | Put the release on its domain: Cloudflare DNS, nginx, certbot certificate, HTTPS check (`STEP=dns\|nginx\|cert\|check\|render`) |
 
 ## HTTP API
 
@@ -73,3 +74,8 @@ The monitor is a client of this API. Write requests need the header `X-Swarm: 1`
 | `GET /api/notifications` | The email list and SMTP state (never the password) |
 | `POST /api/notifications/subscribers` | Add an address. Edit, delete and test are under `/subscribers/{id}` |
 | `GET /api/browser`, `POST /api/browser/check` | The headless browser's state, and a fresh check |
+| `GET /api/cloudflare`, `POST /api/cloudflare`, `POST /api/cloudflare/delete` | The hive's Cloudflare token: state (never the token), save after Cloudflare accepts it, remove |
+| `GET /api/projects/{p}/prod` | The production view: environment fields (secrets masked), domain, steps, last scan, last job |
+| `POST /api/projects/{p}/prod/env`, `/prod/domain` | Write `.env.prod`; set the domain and get the DNS plan |
+| `POST /api/projects/{p}/prod/run`, `/prod/cancel`, `GET /prod/job` | Run a launch step (`release`, `dns`, `cert`, `finish` or `all`; needs the domain typed), stop it, read its log |
+| `GET /api/projects/{p}/prod/scan`, `GET /api/prod/scan` | What is running for one project, or for all |

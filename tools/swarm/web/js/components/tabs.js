@@ -7,6 +7,7 @@ import { setText, setHidden, setAttr } from "../lib/component.js";
 import { openDocsTab } from "./docs.js";
 import { loadUploads } from "./files.js";
 import { loadOutputs } from "./outputs.js";
+import { loadGit } from "./git.js";
 import { renderGraph } from "./graph.js";
 
 const TABS = [
@@ -17,6 +18,7 @@ const TABS = [
   ["docs", "Docs", "Everything the team wrote"],
   ["files", "Files", "Upload your files"],
   ["output", "Output", "What the team produced"],
+  ["git", "Git", "The project's repository, origin and GitHub token"],
 ];
 
 let current = "board";
@@ -36,6 +38,7 @@ export function showTab(name) {
   if (name === "docs") openDocsTab();
   if (name === "files") loadUploads();
   if (name === "output") loadOutputs();
+  if (name === "git") loadGit();
 }
 
 export const currentTab = () => current;

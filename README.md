@@ -1,6 +1,6 @@
 # Sabit Hive
 
-Sabit Hive runs teams of AI agents that work on their own. The default team, `software-engineering`, builds software with nine agents: a product owner, business analyst, designer, architect, backend and frontend developers, QA, a technical writer for end-user docs, and an executor that carries out your replies to escalations. You give it a goal. It plans, specifies, designs, builds, verifies and documents, and it stops to ask you only when something is urgent. A web monitor (and optional Telegram bot) shows every message, tool call and handoff as it happens. Other **presets** bring other teams: a thesis writer, a legacy-system migrator, a content studio, and the software team with forward-deployed engineering added (see [Presets](#presets)).
+Sabit Hive runs teams of AI agents that work on their own. The default team, `software-engineering`, builds software with ten agents: a product owner, business analyst, designer, design critic, architect, backend and frontend developers, QA, a technical writer for end-user docs, and an executor that carries out your replies to escalations. You give it a goal. It plans, specifies, designs, builds, verifies and documents, and it stops to ask you only when something is urgent. A web monitor (and optional Telegram bot) shows every message, tool call and handoff as it happens. Other **presets** bring other teams: a thesis writer, a legacy-system migrator, a content studio, and the software team with forward-deployed engineering added (see [Presets](#presets)).
 
 Full documentation and a user manual, with screenshots: <https://zakcrust.github.io/sabit-hive/> (source in `site/`, how to rebuild it in [site/src/extending.md](site/src/extending.md)).
 
@@ -21,7 +21,8 @@ goal ─▶ PO plans backlog items
 2. A small scheduler (plain Go, no model calls) reads `docs/backlog/` and starts the agent that owns the next step as its own `agy -p` (or `kiro-cli chat`) process.
 3. Each agent reads its backlog item, does its part, appends a handoff row, and sets the item's `stage`, `owner` and `status`. The backlog file is the only channel between agents.
 4. `swarm-po` approves requirements, mockups, ADRs and UAT on your behalf, after reading the actual files. `swarm-qa` independently runs `make verify STRICT=1`.
-5. Decisions the team makes for you are recorded in `docs/decisions/`, with guesses marked as assumptions.
+5. Before a person or an agent reviews something, the scheduler checks it in code where it can (**stage gates**): a mockup batch for fonts and colors outside `DESIGN.md`, missing screenshots, copy inventory and an answered critique; an item handed to QA with `make verify`. A failure goes straight back with the findings, at no credit cost. See [Stage gates](#stage-gates).
+6. Decisions the team makes for you are recorded in `docs/decisions/`, with guesses marked as assumptions.
 
 ## The team
 
@@ -29,7 +30,8 @@ goal ─▶ PO plans backlog items
 |---|---|---|
 | `swarm-po` | Plans goals, routes questions, approves each stage for you, escalates | `docs/backlog/`, `docs/decisions/`, status lines of reviewed docs |
 | `swarm-ba` | Requirement with numbered acceptance criteria | `docs/requirements/` |
-| `swarm-ux` | `DESIGN.md` direction and HTML mockups at 360 / 768 / 1280 px | `DESIGN.md`, `docs/design/` |
+| `swarm-ux` | `DESIGN.md` direction and HTML mockups at 360 / 768 / 1280 px; 2 or 3 directions on the first batch | `DESIGN.md`, `docs/design/` |
+| `swarm-critic` | Audits each mockup batch it did not draw: PASS/FAIL per section, citing selectors. Edits no mockup | `docs/design/mockups/*/critique.md` |
 | `swarm-architect` | ERD, migrations, diagrams, OpenAPI contract, ADRs | `docs/api`, `docs/database`, `docs/diagrams`, `docs/adr`, `backend/db/migrations` |
 | `swarm-backend` | Go code, tests first | `backend/` (not migrations) |
 | `swarm-frontend` | Svelte code from the mockups and generated API types | `frontend/` (not `schema.d.ts`) |
@@ -45,8 +47,8 @@ A preset decides what a project is made from: the template, the agents, the stag
 
 | Preset | For | Team | Pipelines |
 |---|---|---|---|
-| `software-engineering` | Spec-first Go + SvelteKit software | `po`, `ba`, `ux`, `architect`, `backend`, `frontend`, `qa`, `tech-writer`, `master` | `spec`, `patch` |
-| `software-engineering-fde` | The same, plus forward-deployed engineering (adapted from [senior-fde](https://github.com/Harrypatria/senior-fde), MIT): discovery questions (E9) when core facts are missing, recon of existing code and outside services, integration rules, live verification against the running backend (`make live-verify`), and a handoff note | The same nine | `spec` (adds `discover`, `recon`), `patch` |
+| `software-engineering` | Spec-first Go + SvelteKit software | `po`, `ba`, `ux`, `critic`, `architect`, `backend`, `frontend`, `qa`, `tech-writer`, `master` | `spec`, `patch` |
+| `software-engineering-fde` | The same, plus forward-deployed engineering (adapted from [senior-fde](https://github.com/Harrypatria/senior-fde), MIT): discovery questions (E9) when core facts are missing, recon of existing code and outside services, integration rules, live verification against the running backend (`make live-verify`), and a handoff note | The same ten | `spec` (adds `discover`, `recon`), `patch` |
 | `thesis` | Writing, importing, editing and formatting a thesis as a Word file that opens without repair, and finding and fixing its gaps with sourced research | `chair`, `author`, `typesetter`, `checker`, `auditor`, `researcher` | `import`, `write`, `gaps`, `edit`, `format` |
 | `legacy-migration` | Moving a legacy system to newer technology while keeping it the same: requirements with evidence, UI and API recorded and compared, every legacy part traced to a verified requirement | `lead`, `archaeologist`, `recorder`, `architect`, `builder`, `parity` | `survey`, `migrate`, `fix` |
 | `content-studio` | Sourced research, market reports and Remotion video | `editor`, `researcher`, `analyst`, `writer`, `producer`, `reviewer` | `video`, `report`, `revise` |
@@ -115,17 +117,29 @@ Other ways to run it:
 
 Flags (run from `tools/swarm`): `go run . --root ../.. --addr 127.0.0.1:7777 [--no-run] [--runner auto|agy|kiro]`.
 
+## Stage gates
+
+A preset can list `gates`: checks the scheduler runs itself, with no model call, when an item reaches a stage. The first check that fails sends the item back with every finding in a `swarm-scheduler` handoff row, and the next run is told why. After `maxGateBounces` failures in a row at one stage the item escalates (E5). The software-engineering preset has two:
+
+| When | Checks | A failure goes to |
+|---|---|---|
+| A mockup batch is handed in for review | No font or `:root` color that `DESIGN.md` does not declare, no Inter unless it is named, no empty icon boxes, emoji icons or nested bordered cards; screenshots at 360, 768 and 1280 px (the scheduler renders missing ones with headless Chromium); a copy inventory and Delivery Gate report in `notes.md`; on the first batch, at least two variants with really different layouts; a `critique.md` from `swarm-critic`, with every FAIL answered under `## Critique fixes` | `swarm-ux`, or `swarm-critic` when the critique is missing |
+| An item is handed to `swarm-qa` | `make verify` passes | the developer who handed it over, with the output (full log in `.swarm/gates/`) |
+
+When you approve the first mockup batch, the scheduler locks its tokens and fonts into `docs/design/design-system.md`: later batches reuse them and skip variants and project-level research. Every E8 reply that asks for changes is kept, in your words, in `docs/design/TASTE.md`, which the designer and the critic read. Details: `.agents/docs/swarm.md`.
+
 ## The monitor
 
-- **Header:** the project switcher, a status pill (`Working`, `Needs you`, `Paused`, `Setting up`, `Idle`), **Pause** or **Resume**, **New goal**, and **More** (new project, manage or remove a project, email notifications, a browser check, and a link to the documentation). An amber dot on **More** appears only when the headless browser fails its check.
+- **Header:** the project switcher, a status pill (`Working`, `Needs you`, `Paused`, `Setting up`, `Idle`), **Pause** or **Resume**, **New goal**, and **More** (new project, manage or remove a project, **Production**, email notifications, a browser check, and a link to the documentation). An amber dot on **More** appears only when the headless browser fails its check.
 - **Status panel:** one sentence on where things stand and what to do about it ("BL-004 needs your decision", "frontend is working", "Setup failed"), with the button that acts on it. It also shows progress, the credits used and a strip of stages: choose a stage to filter the board.
 - **Board** (the home view): every backlog item as a card, grouped by who has to act next: **Needs you** (the reply box is on the card), **Working now**, **Up next** and **Done**. A card shows a plain status, its stage and step, its owner, the last handoff and its history. Cards update in place, so a half-typed reply or an open history survives every refresh.
 - **Team:** what each agent is doing now. Selecting one opens Activity filtered to it.
-- **Activity:** every message, tool call and result, handoff, question, answer and escalation, live, as Events, Tasks or Tool calls. Filter by agent, item or run.
+- **Activity:** every message, tool call and result, handoff, question, answer, escalation and gate result, live, as Events, Tasks or Tool calls. Filter by agent, item or run. A run's start shows the full task it was given.
 - **Interactions:** a graph and a table of who handed work to or asked whom.
 - **Decisions:** the records in `docs/decisions/`. Review these to see what the team assumed.
 - **Docs:** everything the team wrote, read-only, rendered in the page: requirements, a backlog board, the brief and design system, a mockup gallery, the ERD and other Mermaid diagrams, the API file, decisions, ADRs and user docs. Search filters by title or path. Mermaid is drawn by a bundled copy of the library (`tools/swarm/vendor/`, MIT) in a sandboxed frame with no network access.
 - **Page and mockup sizes:** an HTML page or mockup opens at an exact device size. **360**, **768** and **1280** lay the page out at that real width (and a device-like height), so its responsive layout is the one that device gets, and scale the frame down to fit the panel. **All** shows the three together (stacked when side by side would be too small), **Width** takes any size from 280 to 2560 px, **Actual size** shows 100% and scrolls, and **Fit** follows the panel.
+- **Production** (More menu; also offered in the status panel once every item is done): the Cloudflare token, the domain, the production environment, the launch steps and a scan of what is running. See [Deploying to UAT or production](#deploying-to-uat-or-production).
 - **Files** (presets with uploads): upload your files into the project, with progress, checks and a suggested goal once they are in.
 - **Output** (presets with outputs): the produced files, previewed and downloadable.
 
@@ -141,8 +155,8 @@ By default (`"autonomy": "full"`) you are not asked for approvals. Agents decide
 | E2 | Something agents cannot get: credentials, API keys, accounts, paid services |
 | E3 | Legal, security or privacy exposure the docs do not settle |
 | E4 | A business fact that cannot be inferred and is costly to get wrong: pricing, money, contract terms |
-| E5 | Three runs in a row on one item with no progress (raised by the scheduler) |
-| E6 | The credit budget is reached (the scheduler pauses) |
+| E5 | No progress on one item: three runs in a row that changed nothing, too many runs or question rounds at one stage, or a gate that keeps failing (raised by the scheduler) |
+| E6 | The credit budget is reached, or the agent CLI reports that the account's usage limit is used up (the scheduler pauses; for the usage limit, every project) |
 | E7 | The environment is broken: toolchain, Docker, database, network |
 | E8 | Mockup review: every finished mockup batch waits for you before the item leaves the mockup stage, in any autonomy mode (`"mockupReview": false` turns it off) |
 | E9 | `software-engineering-fde` only: discovery questions. Fewer than three core facts about a goal are known, so the PO asks up to five questions, once per goal, each with a recommended answer. The reply goes to `swarm-po` |
@@ -165,6 +179,13 @@ Reply in the card under **Needs you** on the Board. Your reply is written to the
 | `pollSeconds` | `5` | How often the scheduler looks for work |
 | `runTimeoutMinutes` | `45` | A single run is stopped after this long |
 | `idleMinutes` | `8` | A run is ended when its agent has been silent this long with no tool running (a leftover background job can keep a finished run open). Negative turns it off |
+| `maxCreditsPerDay` | `1000` | Credits per project per day. At the cap the project pauses (E6) and resumes by itself the next day. `0` turns it off |
+| `maxRunsPerStage` | `15` | Runs at one stage before the item escalates (E5), even if every run changed something. `0` turns it off |
+| `maxGateBounces` | `4` | Gate failures in a row at one stage before the item escalates (E5) |
+| `maxQuestionHops` | `3` | Question rounds through the PO at one stage before the item escalates (E5). Negative turns it off |
+| `commandGates` | `true` | Run `cmd:` gates such as `make verify` before QA. Set `false` for a project whose toolchain is not installed here |
+| `resumeSessions` | `false` | Kiro only. A role's next run on the same item and stage continues its previous session, for up to 4 runs |
+| `autoCommit` | `true` | Commit the project's working tree after every run that changed files |
 | `projectsDir` | `~/sabit-hive-project` | Hive only. Where projects are created |
 | `maxCreditsTotal` | `0` | Hive only. Credit cap across all projects. `0` means no cap |
 
@@ -208,6 +229,7 @@ Goals you submit land in `docs/backlog/goals/`. Agents ask each other questions 
 - **Permissions:** agents run headless (`--dangerously-skip-permissions`), and tool access is controlled by `tools:` in `.agents/agents/*/agent.md` plus each agent's write-scope rules. Force-push, `reset --hard`, `rm -rf` and `sudo` are forbidden for all of them.
 - **Network:** the monitor listens on loopback only. To open it to your network, set `SWARM_TOKEN` and pass `--addr 0.0.0.0:7777`; the server refuses a non-loopback address without a token. Put TLS in front of it. Open `/?token=...` once to set a cookie.
 - **Writes:** every write request needs an `X-Swarm` header, and the Host header is checked. Agent output is shown as text only.
+- **Production:** the Production view can change DNS in Cloudflare, write a project's `.env.prod`, run its build, migration and pm2 start, and (with sudo) nginx and certbot. A step needs the domain typed, only one runs per project, Release fails with the process's last log line if the API does not start listening, and the hive removes its own secrets (SMTP, Telegram, monitor token, Cloudflare token) from the environment of the commands it starts. Whoever can open the monitor can do this, as they can already start agents, so keep the monitor behind a login.
 - **Data:** each project's event log is `~/sabit-hive-project/<name>/.swarm/events.jsonl` (git-ignored). Delete that `.swarm/` to clear the history; backlog items and decisions are not affected.
 
 ## Troubleshooting
@@ -217,7 +239,10 @@ Goals you submit land in `docs/backlog/goals/`. Agents ask each other questions 
 | Nothing starts | `agy` / `kiro-cli` is not authenticated or not on `PATH`. Run `agy` (or `kiro-cli login`), and set `SWARM_AGY_BIN` / `SWARM_KIRO_BIN` in `.env` if needed |
 | Kiro fails with `Mode 'swarm-*' not found` | Installed `kiro-cli` is older than 3.x (v3 agent format is unsupported on 2.x). Run `kiro-cli update` to upgrade to 3.x, or switch to `SWARM_RUNNER=agy` |
 | An agent says it has no write/edit/shell tools | Check that `.agents/agents/<agent>/agent.md` lists `tools:` (`read_file`, `write_file`, `edit_file`, `run_command`) in its YAML frontmatter |
-| Item escalated with E5 | Three runs changed nothing. Read the item's last handoff row and the feed, fix the cause, then reply in the card on the Board |
+| Item escalated with E5 | The item stopped moving. Read the escalation text and the last handoff rows (a `swarm-scheduler` row names the failing gate), fix the cause, then reply in the card on the Board |
+| Every project paused with "usage limit is reached" | The Kiro (or agy) account is out of quota. Nothing was counted against the items. Press **Resume** when the limit is lifted |
+| A run failed with only `[INFO]` lines or a Node.js warning as the reason | Older hive versions showed stderr noise. Update; the real reason is also in `~/.kiro/logs/<time>-<pid>/kiro.log` |
+| Mockups keep coming back from the scheduler | A gate fails. The handoff row lists each finding; screenshots need a Chromium (`make browser-setup` or `SWARM_CHROME_BIN`) |
 | "Goal ... was not planned" | The PO could not plan it. Check the feed, then **Retry** |
 | QA reports `db-ddl-check` failed | The database is down. Run `make db-up migrate-up` |
 | Port 7777 in use | Run the scheduler directly with another `--addr` |
@@ -226,8 +251,8 @@ Goals you submit land in `docs/backlog/goals/`. Agents ask each other questions 
 ## Repository additions
 
 ```
-.agents/agents/           the nine Antigravity agents (`agent.md`) and their prompts
-.kiro/agents/             the nine Kiro agents (v3 JSON) and their prompts
+.agents/agents/           the ten Antigravity agents (`agent.md`) and their prompts
+.kiro/agents/             the ten Kiro agents (v3 JSON) and their prompts
 .agents/docs/swarm.md     roles, lifecycle, protocol
 .agents/docs/autonomy.md  who approves, escalation codes E1-E8
 .agents/docs/presets.md   the preset format and every preset's pipelines, team and limits
@@ -240,7 +265,8 @@ tools/swarm/              scheduler and monitor (Go, no dependencies), DESIGN.md
 scripts/trace-check.sh    traceability gate used by make verify
 swarm.config.json
 infra/postgres/           one shared PostgreSQL for every project
-infra/nginx/              the monitor behind nginx with a login, and the upload location
+infra/nginx/              the monitor behind nginx with a login; app.conf.tmpl, the site make prod-launch writes
+scripts/prod-launch.sh    a release on its public hostname: Cloudflare DNS, nginx, certbot TLS
 scripts/db.sh             database access for make targets (shared or own compose db)
 ```
 
@@ -250,6 +276,8 @@ scripts/db.sh             database access for make targets (shared or own compos
 - The presets other than `software-engineering` were tested with their own tool tests (Word files, parity checks, live verification) and with fake runners. No goal has gone through their real agents end to end yet: start with a small one.
 - The `.docx` preview approximates Word, and the thesis tools cannot open Word. Open a finished file in Word once and press Ctrl+A, then F9, before you submit it.
 - `parallel` above 1 is untested.
+- Stage gates, `swarm-critic`, the design-system lock and session resume were tested with fake runners. Watch the first real mockup batch.
+- The Production view and `make prod-launch` were tested with `nginx -t` on the files they write, a fake Cloudflare API, a fake pm2 and a headless browser, and the scan against the projects running on this server. They have not launched a new real domain yet. Only A (IPv4) records are created.
 - The monitor was checked in Chrome only, with automated accessibility tests (axe-core) and no screen-reader pass.
 - Autonomy removes your approvals, not the checks: the PO reviews files and QA verifies independently. Read `docs/decisions/` for the assumptions the team made.
 
@@ -372,6 +400,7 @@ scripts/  Makefile  docker-compose.yml  .env.example
 | `make mockups-index` | Rebuild `docs/design/mockups/INDEX.md` |
 | `make skills-update` | Refresh the vendored antislop skills |
 | `make prod-build` / `prod-migrate` / `prod-up` | Build a release, migrate, and start it under pm2 (see below) |
+| `make prod-launch` | Put the running release on its domain: Cloudflare DNS, nginx, certbot certificate, HTTPS check (see below) |
 | `make verify` | Generated-code check, lint, tests, API lint, schema drift check |
 
 ### Rules the agent follows
@@ -400,18 +429,38 @@ The backend does not read the auth variables until `REQ-001` is implemented.
 
 ### Deploying to UAT or production
 
-Local development is unchanged. UAT and production run the compiled API (and optionally the SvelteKit server) under pm2 from versioned folders in `dist/releases/`:
+Local development is unchanged. UAT and production run the compiled API (and optionally the SvelteKit server) under pm2 from versioned folders in `dist/releases/`, behind nginx with a Let's Encrypt certificate, on a hostname in Cloudflare. You can do it from the monitor or from a terminal; the steps are the same.
+
+**Once per server:** Go, Node.js 22, `pm2` (`npm i -g pm2`, then `pm2 startup`), `goose` (`make setup` installs it), `nginx`, `certbot`, `curl`, `jq`, `dig` and `python3`, and a user that can `sudo`.
+
+**Once for the whole hive: the Cloudflare token.** Open **More, Production** and paste an API token (Cloudflare, My Profile, API Tokens, the "Edit zone DNS" template, limited to your zone; add Zone Settings Read to let the launch check the SSL mode). The hive asks Cloudflare whether it works, lists its zones, and keeps it in `~/.config/sabit-hive/cloudflare.env` (mode 0600). It is never shown again, never copied into a project, and never given to agents or to the build. The zone's SSL mode must be **Full (strict)**.
+
+**From the monitor.** When every backlog item of a project is done, the status panel offers **Launch to production**; **More, Production** opens the same view at any time:
+
+1. **Domain.** Type the hostname (and optionally a second one for the API only). **Save and check DNS** writes `ORIGIN` into the project's `.env.prod` and shows what Cloudflare would change: records to create or change, or a CNAME that blocks it.
+2. **Environment.** One field per variable of `.env.prod`, with its hint: `DATABASE_URL`, `PM2_NAME`, the ports (suggested from ports nothing listens on and no project reserves), `CERTBOT_EMAIL` (suggested from another project's, or the first address that gets the hive's emails), `MAX_BODY` and `PROXY_TIMEOUT` (nginx limits: raise them for an app that takes uploads), and anything the project added, including variables found in `.env.example` that `.env.prod.example` lacks, such as `MEDIA_DIR`. `DATABASE_URL` is created for you by default, as for the apps already in production: tick **Create <db>_prod in the shared Postgres**, and the hive makes that database and its own user with a random password and writes the URL into `.env.prod`; untick it to type a database you already have. Secrets are written to the file (mode 0600) and never sent back to the browser; an empty secret field keeps the stored value. Purging a project does not drop its `_prod` database.
+3. **Launch.** Four steps: **Release** (`make prod-build`, `prod-migrate`, `prod-up`), **DNS** (create or update the A records; DNS-only until the certificate exists), **nginx and certificate** and **Proxy and check** (turn the Cloudflare proxy on, then check `https://<host>/v1/health`). Each runs alone and can be run again; **Run all steps** skips what the machine already shows as done. Type the domain once to allow a step to change the public site. The output streams into the dialog, with every secret value replaced by `***`.
+4. **The step that needs root.** nginx and certbot need root. If the hive cannot `sudo` without a password, that step stops and shows the exact command to run in a terminal on the server; run it and press **Check again**. A passwordless sudo rule for the hive's user lets the hive run it itself.
+
+**What is running (scan).** The same view scans the machine for the project: the pm2 processes under the project folder and their ports, which ports listen, the nginx sites that proxy to them or name the domain, the certificate nginx serves for each domain (issuer, expiry, valid for that name), the DNS records in Cloudflare and what a public resolver returns, and the health endpoints, locally and over HTTPS through nginx. The result is **Running**, **Partial** (with the missing pieces listed) or **Not running**. It reads the machine, not a record the hive made, so it also describes a project that was deployed by hand or by an older hive. **Scan every project** puts all projects in one table.
+
+**From a terminal.** `make prod-launch` runs the same steps in the project folder (`STEP=dns|nginx|cert|check|render`; `render` prints the nginx file and changes nothing):
 
 ```bash
-cp .env.prod.example .env.prod      # use .env.uat for UAT; both are git-ignored
-# fill in DATABASE_URL, PM2_NAME, API_PORT, ...
+cp .env.prod.example .env.prod             # use .env.uat for UAT; both are git-ignored
+# set DATABASE_URL, PM2_NAME, API_PORT, WEB_PORT, ORIGIN=https://app.example.com, API_INTERNAL_URL, CERTBOT_EMAIL, PUBLIC_API_BASE_URL= (empty)
 make prod-build   ENV_FILE=.env.prod WITH_WEB=1
 make prod-migrate ENV_FILE=.env.prod
 make prod-up      ENV_FILE=.env.prod WITH_WEB=1
+make prod-launch  ENV_FILE=.env.prod WITH_WEB=1   # first time, or when the domain or ports change
 make prod-up      ENV_FILE=.env.prod WITH_WEB=1 TAG=<old>   # roll back, no rebuild
 ```
 
-Needs `pm2` (`npm i -g pm2`) and `goose` on the host. Put a reverse proxy with TLS in front. Full guide, release order and limits: `.agents/docs/deployment.md`. The Docker files remain as an alternative that no `make` target uses.
+What `prod-launch` does: checks the release answers on loopback; points an A record for the `ORIGIN` hostname (and `API_DOMAIN`) at this server; writes the nginx site from `infra/nginx/app.conf.tmpl` (`/v1/` to the API, the rest to the web app); gets the certificate with certbot (renewed by the certbot timer, with an nginx reload); switches the record to proxied; checks the HTTPS site. It never replaces an nginx site it did not write, restores the old file if `nginx -t` fails, and can be run again. The script finds the token in this order: `CLOUDFLARE_API_TOKEN` in the environment, `CF_ENV_FILE`, `.env.cloudflare` in the project (an override for one project, see `.env.cloudflare.example`), then the hive's file.
+
+**Existing projects need nothing copied.** The monitor runs the hive's own `scripts/prod-launch.sh` with `PROD_ROOT=<project>`. A project's `make prod-launch` target only matters for the terminal: copy `scripts/prod-launch.sh`, `infra/nginx/app.conf.tmpl` and the target from the hive if you want it there. A project with its own hand-written nginx site is left alone: the launch refuses to replace a site it did not write.
+
+Full guide, release order and limits: `.agents/docs/deployment.md`. The Docker files remain as an alternative that no `make` target uses.
 
 ### Viewing the API reference
 

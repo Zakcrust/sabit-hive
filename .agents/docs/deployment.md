@@ -31,26 +31,37 @@ UAT is the same recipe with `ENV_FILE=.env.uat`. Use a different `PM2_NAME`, `AP
 
 ## Launch: DNS, nginx and TLS
 
-`make prod-launch` puts a running release on its public hostname. Run it on the server after `make prod-up`, as a user that can `sudo` (nginx and certbot need root, so an agent run cannot do it).
+Two ways, with the same steps: the monitor (**More, Production**) and `make prod-launch` in a terminal. Both need a person for nginx and certbot, which need root, so an agent run never does it.
+
+**In the monitor.** The Cloudflare token is set once for the whole hive (**More, Production**, Cloudflare), kept in `~/.config/sabit-hive/cloudflare.env` (mode 0600), and never sent back to the browser or into a project. The same view takes the domain (it shows what DNS would change), the `.env.prod` variables (secrets are written, never shown again) and runs the four steps. When all of a project's backlog items are done the status panel offers **Launch to production**. A step that needs root and cannot `sudo` without a password stops and shows the command to run in a terminal. **What is running** scans pm2, the ports, nginx, certificates, DNS and health endpoints for a project (or all projects), including ones deployed by hand. The hive runs its own `scripts/prod-launch.sh` with `PROD_ROOT=<project>`, so projects need no copy of it.
+
+**In a terminal.**
 
 ```bash
-cp .env.cloudflare.example .env.cloudflare      # CLOUDFLARE_API_TOKEN, scoped to the zone (Edit zone DNS)
 # in .env.prod: ORIGIN=https://app.example.com, CERTBOT_EMAIL=..., PUBLIC_API_BASE_URL= (empty), optional API_DOMAIN
 make prod-launch ENV_FILE=.env.prod WITH_WEB=1
 ```
+
+The script finds the token in this order: `CLOUDFLARE_API_TOKEN` in the environment, `CF_ENV_FILE`, `.env.cloudflare` in the project (an override, see `.env.cloudflare.example`), then the hive's file. Run it after `make prod-up`, as a user that can `sudo`.
 
 What it does, in order, stopping at the first failure:
 
 1. **Preflight.** `curl`, `jq`, `dig`, `python3`, `nginx`, `certbot` and `sudo` exist, and the API (`127.0.0.1:API_PORT/v1/health`) and, with `WITH_WEB=1`, the web app (`127.0.0.1:WEB_PORT/healthz`) answer.
 2. **DNS.** Creates or updates an A record for the hostname in `ORIGIN` (and `API_DOMAIN`) in Cloudflare, pointing at this server's public IPv4 (`SERVER_IP` overrides the detection). The zone is the longest zone name the hostname ends with, or `CLOUDFLARE_ZONE_ID`. The first launch sets the record DNS-only and waits until 1.1.1.1 answers with the address (`DNS_WAIT_SECONDS`, default 300), so Let's Encrypt reaches this server directly. A CNAME with the same name stops the launch.
-3. **nginx.** Writes `/etc/nginx/sites-available/<host>` from `infra/nginx/app.conf.tmpl`, links it, runs `nginx -t` and reloads. `/v1/` goes to the API, everything else to the web app (to the API when `WITH_WEB` is not set), and `API_DOMAIN` serves only the API. Before a certificate exists only the port 80 block is written. A site file the script did not write (no `SABIT-PROD-LAUNCH` marker) is never replaced, and a failed `nginx -t` restores the previous file.
+3. **nginx.** Writes `/etc/nginx/sites-available/<host>` from `infra/nginx/app.conf.tmpl`, links it, runs `nginx -t` and reloads. `/v1/` goes to the API, everything else to the web app (to the API when `WITH_WEB` is not set), and `API_DOMAIN` serves only the API. Before a certificate exists only the port 80 block is written. A site file the script did not write (no `SABIT-PROD-LAUNCH` marker) is never replaced, and a failed `nginx -t` restores the previous file. The backup of the previous file is kept in `/etc/nginx/sabit-launch-backup/`, never beside the site: some servers include everything in `sites-available`, where a copy would declare the same `limit_req_zone` twice.
 4. **Certificate.** `certbot certonly --webroot` for every hostname into `/etc/letsencrypt/live/<host>`, with `CERTBOT_EMAIL`, `--keep-until-expiring` and a deploy hook that reloads nginx. The certbot timer renews it; both server blocks keep `/.well-known/acme-challenge/`, so renewal also works behind the Cloudflare proxy. Then the full HTTPS site is written.
 5. **Proxy.** With `CF_PROXIED=true` (default) the record is switched to proxied, and the zone's SSL mode is checked: it must be **Full (strict)**. The script only warns, because the mode applies to the whole zone. `CF_PROXIED=false` keeps it DNS-only.
 6. **Check.** `https://<host>/v1/health` (and `/healthz` with `WITH_WEB=1`, and `API_DOMAIN`) must return 200.
 
 Each step runs alone with `STEP=dns|nginx|cert|check`, and `STEP=render` prints the nginx file without changing anything. Everything can be run again: records are updated in place, the certificate is kept until it is due, and the site file is rewritten from the template. Change the template, not `/etc/nginx`.
 
-The Cloudflare token lives in `.env.cloudflare` (or `CLOUDFLARE_API_TOKEN` in the shell), never in `.env.prod`, because pm2 passes every variable of that file to the API.
+**Names nginx limits.** nginx refuses a variable name over 46 characters (`variables_hash_bucket_size 64`). The site named its websocket variable after the whole domain, so `pm-officer.sabitcommunity.org` (48) made `nginx -t` fail for the whole server; it now uses `sabit_up_` and 8 hex digits. Server names over about 46 characters need `server_names_hash_bucket_size 128;` in the `http` block of `nginx.conf` (the script prints a note). When `nginx -t` fails, the script restores the previous file and runs it again: if it still fails, the fault is in the server's other files and it says so.
+
+**Uploads.** nginx limits the request body (`MAX_BODY`, default 10m) and how long it waits for the API (`PROXY_TIMEOUT`, default 60s). An app that takes uploads needs `MAX_BODY` above its largest file and a longer `PROXY_TIMEOUT` (for example 201m and 10m for 200 MiB videos); over 50m the body is streamed to the API instead of being spooled by nginx. Rerun the nginx step after changing them.
+
+**When a step says it worked but the site returns 502.** pm2 reports success for a process that then crashes. The Release step waits for the API port and fails with the process's last log line if it never listens. The scan shows the same line for any process that is not online (for example a variable the app needs in production that `.env.prod` lacks). The form lists variables found in `.env.example` but missing from `.env.prod.example` so they are not forgotten.
+
+The token is never in `.env.prod`, because pm2 passes every variable of that file to the API. The `proxy` step turns the Cloudflare proxy on for the records without touching anything else.
 
 ## Web app (SvelteKit)
 - Opt in with `WITH_WEB=1`. pm2 starts it with `PORT=WEB_PORT` and `HOST=WEB_BIND` (default `127.0.0.1:3000`).

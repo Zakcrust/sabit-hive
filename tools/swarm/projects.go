@@ -48,6 +48,10 @@ type Project struct {
 	setup    string // "" | running | ok | failed
 	setupMsg string
 
+	prod prodState // the Production dialog's job and last scan
+
+	gitBrief briefCache // the project list's one-line git status
+
 	// ctx stops this project's scheduler, its agent runs and its setup.
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -55,23 +59,26 @@ type Project struct {
 }
 
 type ProjectInfo struct {
-	Name      string  `json:"name"`
-	Path      string  `json:"path"`
-	APIPort   int     `json:"apiPort"`
-	WebPort   int     `json:"webPort"`
-	DB        string  `json:"db"`
-	Preset    string  `json:"preset"`
-	Paused    bool    `json:"paused"`
-	Running   int     `json:"running"`
-	Items     int     `json:"items"`
-	Escalated int     `json:"escalated"`
-	Credits   float64 `json:"credits"`
-	Setup     string  `json:"setup"`
-	SetupMsg  string  `json:"setupMsg,omitempty"`
+	Name      string   `json:"name"`
+	Path      string   `json:"path"`
+	APIPort   int      `json:"apiPort"`
+	WebPort   int      `json:"webPort"`
+	DB        string   `json:"db"`
+	Preset    string   `json:"preset"`
+	Paused    bool     `json:"paused"`
+	Running   int      `json:"running"`
+	Items     int      `json:"items"`
+	Escalated int      `json:"escalated"`
+	Credits   float64  `json:"credits"`
+	Setup     string   `json:"setup"`
+	SetupMsg  string   `json:"setupMsg,omitempty"`
+	Git       GitBrief `json:"git"`
 }
 
 type Manager struct {
 	Subs       *SubStore   // the email list; nil in tests that do not need it
+	CF         *CFStore    // the Cloudflare token, set once for every project
+	Tokens     *tokenStore // each project's GitHub token (Git tab), kept outside the project folders
 	Browser    *BrowserMCP // the hive's headless browser; nil in tests that do not need it
 	Hive       string      // the Sabit Hive repository (template, agents, infra)
 	Dir        string      // projects directory
@@ -88,6 +95,8 @@ type Manager struct {
 	CheckAgy func() AgyStatus
 	// DropDB removes the project's database and role. Replaceable in tests.
 	DropDB func(p *Project) error
+	// ProdDB creates a production role and database in the shared Postgres. Replaceable in tests.
+	ProdDB func(ctx context.Context, name, pw string) error
 
 	ctx      context.Context
 	mu       sync.Mutex
@@ -198,10 +207,11 @@ func newManager(ctx context.Context, hive string, cfg Config, noRun bool) *Manag
 	kind := resolveRunnerKind(hive, "")
 	return &Manager{
 		Hive: hive, Dir: filepath.Clean(dir), PGDir: filepath.Join(hive, "infra", "postgres"),
-		Cfg: cfg, NoRun: noRun, RunnerKind: kind, ctx: ctx,
+		Cfg: cfg, NoRun: noRun, RunnerKind: kind, ctx: ctx, CF: newCFStore(), Tokens: newTokenStore(),
 		NewRunner: func(root string) Runner { return newRunnerForKind(kind, root) },
 		Setup:     defaultSetup,
 		DropDB:    defaultDropDB,
+		ProdDB:    defaultProdDB,
 		CheckKiro: func() KiroStatus { return checkKiro(kiroBin()) },
 		CheckAgy:  func() AgyStatus { return checkAgy(agyBin()) },
 		projects:  map[string]*Project{},
@@ -385,6 +395,7 @@ func (m *Manager) Info() []ProjectInfo {
 		p.mu.Lock()
 		info.Setup, info.SetupMsg = p.setup, p.setupMsg
 		p.mu.Unlock()
+		info.Git = p.gitBrief.get(p.Root)
 		out = append(out, info)
 	}
 	return out
@@ -903,6 +914,9 @@ func (m *Manager) Delete(name, mode, confirm string) error {
 		}
 		if err := os.RemoveAll(p.Root); err != nil {
 			return undo(fmt.Errorf("deleting %s: %w", p.Root, err))
+		}
+		if m.Tokens != nil {
+			m.Tokens.delete(name)
 		}
 	}
 	p.S.Hub.Close()

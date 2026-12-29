@@ -14,6 +14,7 @@ import { initGraph } from "./components/graph.js";
 import { initDocs } from "./components/docs.js";
 import { initFiles } from "./components/files.js";
 import { initOutputs } from "./components/outputs.js";
+import { initGit } from "./components/git.js";
 import { initWelcome } from "./components/welcome.js";
 
 initDialogs();
@@ -29,6 +30,7 @@ initGraph();
 initDocs();
 initFiles();
 initOutputs();
+initGit();
 initWelcome();
 
 on("cur", () => setHidden($("workspace"), !store.cur));

@@ -6,10 +6,20 @@ import { pillOf } from "../lib/model.js";
 import { setText, setClass, setHidden, setAttr, reconcile, memo } from "../lib/component.js";
 import { openGoalDialog, openProject, openManageDialog } from "./dialogs.js";
 import { openNotify } from "./notify.js";
+import { openProduction } from "./production.js";
 import { getJSON, post } from "../lib/api.js";
 
 const DOCS_URL = "https://zakcrust.github.io/sabit-hive/";
 let browser = { ok: true, installed: true, error: "", hint: "" };
+
+/* One line of git state for the project list: branch, * when dirty, arrows when ahead or behind. */
+const gitHint = (p) => {
+  const g = p.git;
+  if (!g || !g.checked) return "";
+  if (!g.repo) return "no repo";
+  return [g.branch, g.dirty && "*", g.ahead && `\u2191${g.ahead}`, g.behind && `\u2193${g.behind}`].filter(Boolean).join(" ");
+};
+const optionLabel = (p) => [p.escalated ? `${p.name} (needs you)` : p.name, gitHint(p) && `\u00b7 ${gitHint(p)}`].filter(Boolean).join(" ");
 
 export function initHeader() {
   const root = $("c-header");
@@ -55,6 +65,7 @@ export function initHeader() {
     pauseItem,
     item("mi-project", "New project", openProject),
     item("mi-manage", "Manage this project", openManageDialog, h("small", {}, "Remove or purge")),
+    item("mi-prod", "Production", openProduction, h("small", {}, "Cloudflare, domain, launch and what is running")),
     item("mi-notify", "Email notifications", openNotify, h("small", {}, "Who is told, and about what")),
     browserItem, link);
 
@@ -97,13 +108,13 @@ export function initHeader() {
   function update() {
     const projects = store.projects;
     const ro = store.meta.monitorOnly;
-    const sig = projects.map((p) => `${p.name}:${p.escalated}`).join("|") + "#" + store.cur;
+    const sig = projects.map((p) => `${p.name}:${p.escalated}:${gitHint(p)}`).join("|") + "#" + store.cur;
     memo(select, "opts", sig, () => {
       reconcile(select, projects, {
         key: (p) => p.name,
-        sig: (p) => `${p.name}:${p.escalated}`,
-        create: (p) => h("option", { value: p.name }, p.escalated ? `${p.name} (needs you)` : p.name),
-        update: (o, p) => { o.textContent = p.escalated ? `${p.name} (needs you)` : p.name; },
+        sig: (p) => `${p.name}:${p.escalated}:${gitHint(p)}`,
+        create: (p) => h("option", { value: p.name }, optionLabel(p)),
+        update: (o, p) => { o.textContent = optionLabel(p); },
       });
       if (store.cur) select.value = store.cur;
     });
@@ -143,6 +154,7 @@ export function initHeader() {
     setAttr(pause, "title", st && st.paused ? "Let the team run again" : "Stop starting new work. A run in progress finishes");
     setHidden(goal, !store.cur || ro);
     for (const id of ["mi-manage"]) $(id).disabled = !store.cur || ro;
+    $("mi-prod").disabled = !store.cur;
     $("mi-project").disabled = ro;
   }
   on("state", update);

@@ -409,6 +409,7 @@ func testManager(t *testing.T) *Manager {
 	fake, _ := filepath.Abs("testdata/fake-agy.py")
 	t.Setenv("SWARM_AGY_BIN", fake)
 	t.Setenv("FAKE_SCENARIO", "happy")
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // the Cloudflare token file must not be the real one
 	hive, _ := filepath.Abs(hiveRepo)
 	cfg := defaultConfig()
 	cfg.ProjectsDir = filepath.Join(t.TempDir(), "projects")

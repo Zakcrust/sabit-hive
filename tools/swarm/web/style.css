@@ -89,7 +89,7 @@ button.danger:hover:not(:disabled) { background: var(--bad); border-color: var(-
 .row { display: flex; gap: var(--s2); justify-content: flex-end; }
 input, textarea, select { border-radius: 8px; }
 textarea { width: 100%; background: var(--bg); border: 1px solid var(--edge); padding: var(--s2); }
-dialog input[type=text], dialog input[type=email] { width: 100%; min-height: 44px; background: var(--bg); border: 1px solid var(--edge); padding: 0 var(--s2); color: var(--text); font-family: var(--mono); }
+dialog input[type=text], dialog input[type=email], dialog input[type=password] { width: 100%; min-height: 44px; background: var(--bg); border: 1px solid var(--edge); padding: 0 var(--s2); color: var(--text); font-family: var(--mono); }
 .facts { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: var(--s1) var(--s2); margin: 0 0 var(--s3); font-size: 14px; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; font-family: var(--mono); overflow-wrap: anywhere; }
@@ -615,3 +615,67 @@ body:not([data-tab="board"]) .strip { display: none; }
 .scroll-top { position: fixed; right: var(--s4); bottom: var(--s4); z-index: 25; min-height: 44px; padding: 0 var(--s3); border-radius: 999px; background: var(--surface); color: var(--text); border: 1px solid var(--edge); box-shadow: var(--shadow); font-weight: 600; }
 .scroll-top:hover:not(:disabled) { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
 body:not([data-tab="feed"]) .scroll-top { display: none; }
+
+/* production dialog */
+#prod-dialog { width: min(860px, 96vw); }
+.prod-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s2); }
+.prod-head .dlg-title { margin: 0; }
+.prod-sec { margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
+.prod-sec h3 { margin: 0 0 var(--s2); font: 650 15px var(--font-headline); }
+.prod-sec label.field { margin-top: var(--s2); }
+.prod-sec .row { margin-top: var(--s2); flex-wrap: wrap; }
+.row.left { justify-content: flex-start; }
+#prod-state { margin: 0; }
+.banner.ok { background: rgb(2 132 199 / .12); color: var(--accent-ink); border-color: transparent; }
+.prod-sec .check { display: flex; align-items: center; gap: var(--s2); min-height: 44px; font-size: 14px; }
+.prod-sec .check input { width: 20px; height: 20px; accent-color: var(--accent); }
+.env-grid { display: grid; gap: var(--s3); grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); margin: var(--s2) 0; }
+.env-row { display: grid; gap: var(--s1); align-content: start; }
+.env-row label { font-size: 14px; }
+.env-row .req { color: var(--warn); font-size: 12px; }
+.env-row small { font-size: 12px; }
+.steps { list-style: none; margin: 0 0 var(--s2); padding: 0; display: grid; gap: var(--s2); }
+.step { display: grid; grid-template-columns: 6rem minmax(0, 1fr) auto; gap: var(--s2) var(--s3); align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: var(--s2) var(--s3); }
+.step-t { min-width: 0; display: grid; }
+.step-t .meta-line { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.chip.st-done { color: var(--accent-ink); border-color: var(--accent-ink); }
+.chip.st-todo, .chip.st-create, .chip.st-update { color: var(--warn); border-color: var(--warn); }
+.chip.st-blocked, .chip.st-conflict { color: var(--bad); border-color: var(--bad); }
+.chip.st-same { color: var(--muted); border-color: var(--edge); }
+.joblog { margin: var(--s2) 0 0; padding: var(--s2) var(--s3); max-height: 18rem; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; font: 12px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.joblog.cmd { max-height: none; user-select: all; }
+table.mini { width: 100%; border-collapse: collapse; margin: var(--s2) 0; font-size: 13px; }
+table.mini th { text-align: left; color: var(--muted); font-weight: 600; padding: var(--s1) var(--s2); border-bottom: 1px solid var(--line); }
+table.mini td { padding: var(--s1) var(--s2); border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+.notes { margin: var(--s2) 0 0; padding-left: var(--s4); color: var(--muted); font-size: 13px; }
+@media (max-width: 560px) { .step { grid-template-columns: minmax(0, 1fr); } }
+
+/* Git tab (REQ-002) */
+.git-head { display: grid; gap: var(--s1); margin-bottom: var(--s3); }
+.git-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+.git-line .spacer { flex: 1; }
+.git-head p { margin: 0; overflow-wrap: anywhere; }
+.git-subs { display: flex; flex-wrap: wrap; gap: var(--s1); margin-bottom: var(--s3); }
+.git-subs button[aria-pressed=true] { border-color: var(--accent); font-weight: 650; }
+.git-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s1); }
+.git-list button, .git-row { width: 100%; text-align: left; display: grid; gap: 2px; padding: var(--s1) var(--s2); min-height: 44px; }
+.git-row { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); align-content: center; }
+.git-list .n { overflow-wrap: anywhere; display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.git-list .m { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.git-pager { display: flex; gap: var(--s2); margin-top: var(--s3); }
+.git-title { font: 700 14px/1.3 var(--font-headline); margin: var(--s3) 0 var(--s1); }
+.git-files { list-style: none; padding: 0; margin: var(--s2) 0; display: grid; gap: var(--s1); font-size: 13px; }
+.git-split { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: var(--s3); align-items: start; }
+.git-diff { min-width: 0; display: grid; gap: var(--s2); }
+.diff { margin: 0; padding: var(--s2); border: 1px solid var(--line); border-radius: 8px; max-height: 70vh; overflow: auto; font: 12px/1.5 var(--mono); white-space: pre; }
+.diff .dl { display: block; }
+.diff .add { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.diff .del { background: var(--bad-bg); }
+.diff .hunk, .diff .meta { color: var(--muted); }
+.git-remote { display: grid; gap: var(--s2); max-width: 560px; }
+.git-remote input { min-height: 44px; padding: 0 var(--s2); border: 1px solid var(--edge); background: var(--surface); }
+.git-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+@media (max-width: 760px) { .git-split { grid-template-columns: minmax(0, 1fr); } }
+.git-body, .git-split > *, .git-diff > * { min-width: 0; }
+.git-body { max-width: 100%; }
+.diff { max-width: 100%; box-sizing: border-box; }

@@ -6,6 +6,7 @@ import { summarize, counts, allStages, stageOf, laneOf, runningItemIds, STAGE_HE
 import { setText, setAttr, setClass, setHidden, reconcile, memo } from "../lib/component.js";
 import { openGoalDialog } from "./dialogs.js";
 import { showTab } from "./tabs.js";
+import { openProduction } from "./production.js";
 
 export function initNow() {
   const root = $("c-now");
@@ -26,6 +27,7 @@ export function initNow() {
   const doAction = (a) => {
     switch (a.id) {
       case "new-goal": openGoalDialog(); break;
+      case "open-prod": openProduction(); break;
       case "resume": actions.resume(); break;
       case "retry-setup": actions.retrySetup().then(refreshProjects); break;
       case "retry-goal": actions.retryGoal(a.file); break;

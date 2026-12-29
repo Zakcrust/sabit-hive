@@ -18,7 +18,7 @@ Left to right: the project switcher, a **status pill**, **Pause** or **Resume**,
 | Status pill | `Working`, `3 agents working`, `Needs you`, `Paused`, `Setting up`, `Idle`, or `Reconnecting` when the page lost the server |
 | Pause, Resume | Stop starting new work. A run in progress finishes |
 | New goal | Describe what you want done. The one action you use most |
-| More | New project, Manage this project, Email notifications, Check the browser, and a link to this documentation |
+| More | New project, Manage this project, Production, Email notifications, Check the browser, and a link to this documentation |
 
 ![The More menu](assets/img/monitor-menu.png)
 

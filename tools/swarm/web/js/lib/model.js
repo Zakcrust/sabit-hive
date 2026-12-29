@@ -140,7 +140,13 @@ export function summarize(state, info, meta) {
     if (open.length) return { tone: "run", headline: "Planning your goal", detail: "The product owner is turning it into backlog items. They appear here in a moment.", actions: [] };
     return { tone: "idle", headline: "Nothing here yet", detail: "Describe what you want built. The team plans it, builds it, checks it and asks you only when it must.", actions: [{ id: "new-goal", label: "Describe a goal", primary: true }] };
   }
-  if (c.done === total) return { tone: "done", headline: "Everything is done", detail: `${plural(total, "item")} finished. Add another goal when you are ready.`, actions: [{ id: "new-goal", label: "New goal", primary: true }] };
+  if (c.done === total) {
+    const l = state.launch || {};
+    const add = { id: "new-goal", label: "New goal" };
+    if (l.launched) return { tone: "done", headline: "Everything is done", detail: `${plural(total, "item")} finished. It is live${l.domain ? " at " + l.domain : ""}.`, actions: [{ id: "open-prod", label: "Production" }, add] };
+    if (l.ready && !meta?.monitorOnly) return { tone: "done", headline: "Everything is done. Ready to launch", detail: `${plural(total, "item")} finished. Put it on its own domain with a certificate, or add another goal.`, actions: [{ id: "open-prod", label: "Launch to production", primary: true }, add] };
+    return { tone: "done", headline: "Everything is done", detail: `${plural(total, "item")} finished. Add another goal when you are ready.`, actions: [{ ...add, primary: true }] };
+  }
   if (c.working + c.waiting > 0) return { tone: "idle", headline: "Waiting for the next step", detail: `${progress(c, total)} The next agent starts in a moment.`, actions: [] };
   return { tone: "idle", headline: "Idle", detail: progress(c, total), actions: [] };
 }

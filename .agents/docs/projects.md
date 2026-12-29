@@ -30,6 +30,15 @@ Monitor header, **Manage**, then pick one and type the project name to confirm. 
 
 The scheduler refuses to delete a folder that is not `<projectsDir>/<name>` holding a `swarm.project.json`. Deleting a project's `.kiro/agents` link never touches the hive's agents. Dev servers or pm2 processes you started yourself (`make dev`, `make prod-up`) are not stopped.
 
+## Git tab
+
+Each project has a **Git** tab (REQ-002, `docs/api/swarm.yaml`). It reads the project's repository (branch, dirty counts, ahead/behind, commits with diffs, branches, working-tree changes, tracked files at HEAD) and never changes the working tree, the index or a branch. The project switcher shows `branch *` (dirty) and `↑ahead ↓behind` next to each name.
+
+- **Remote:** sets `origin`. Only `github.com` addresses without credentials are accepted.
+- **Token:** one GitHub token per project, write-only. It is stored in `~/.config/sabit-hive/git-tokens/<project>` (mode 0600), outside the project folder, and deleted on Purge. **Test** makes read-only GitHub calls (`/user`, `/repos/{owner}/{repo}`). A fine-grained token with read-only Contents and Metadata is enough.
+- **Refresh remote:** `git fetch origin` with the token, on request only. It adds remote-tracking refs and removes nothing.
+- The token is not used by agents: pushing from a project still needs your own git credentials.
+
 ## Running a project's app
 
 Run `make dev` inside `~/sabit-hive-project/<name>`. The API listens on `PORT` and the web app on `WEB_PORT`, so projects can run side by side. The ports are listed in the project's `README.md` and `swarm.project.json`.

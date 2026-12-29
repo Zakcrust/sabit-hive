@@ -75,6 +75,7 @@ type State struct {
 	Problems    []Problem    `json:"problems"`
 	Preset      *Preset      `json:"preset"`
 	Efficiency  Efficiency   `json:"efficiency"`
+	Launch      LaunchInfo   `json:"launch"`
 }
 
 func (v *Server) state(s *Sched) State {
@@ -131,6 +132,7 @@ func (v *Server) state(s *Sched) State {
 	s.mu.Unlock()
 	st.Decisions = append([]Decision{}, loadDecisions(s.Root)...)
 	st.Goals = append([]Goal{}, loadGoals(s.Root)...)
+	st.Launch = launchInfo(s.Root, st.Items, st.Goals)
 	for i := range st.Goals {
 		if s.P.pipeline(st.Goals[i].Mode) == nil {
 			st.Goals[i].Mode = s.P.DefaultPipeline
@@ -243,6 +245,7 @@ func (v *Server) Handler() http.Handler {
 			h(p, w, r)
 		}
 	}
+	v.gitRoutes(mux, pj)
 	mux.HandleFunc("GET /api/projects/{p}/state", pj(func(p *Project, w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, v.state(p.S))
 	}))
@@ -299,6 +302,7 @@ func (v *Server) Handler() http.Handler {
 	}))
 	v.uploadRoutes(mux, pj)
 	v.notifyRoutes(mux)
+	v.prodRoutes(mux)
 	v.browserRoutes(mux)
 	v.outputRoutes(mux, pj)
 	mux.HandleFunc("POST /api/projects/{p}/goals", pj(func(p *Project, w http.ResponseWriter, r *http.Request) {

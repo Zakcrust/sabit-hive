@@ -9,7 +9,9 @@
 # Behind Cloudflare: proxied record with SSL mode Full (strict). Port 80 keeps the ACME challenge, and so does
 # 443, because Cloudflare may redirect the renewal check to https before it reaches this server.
 
-map $http_upgrade ${{SLUG}}_connection_upgrade {
+# The variable name is short on purpose: nginx refuses any variable name over 46 characters
+# (variables_hash_bucket_size 64), and a long domain made a name that long.
+map $http_upgrade ${{UPVAR}} {
     default upgrade;
     ''      close;
 }
@@ -61,8 +63,10 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto https;
-        proxy_read_timeout 60s;
-    }
+        proxy_read_timeout {{PROXY_TIMEOUT}};
+        proxy_send_timeout {{PROXY_TIMEOUT}};
+        client_body_timeout {{PROXY_TIMEOUT}};
+{{UPLOAD_LINES}}    }
 
     location / {
         proxy_pass http://127.0.0.1:{{ROOT_PORT}};
@@ -72,7 +76,7 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto https;
         proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection ${{SLUG}}_connection_upgrade;
+        proxy_set_header Connection ${{UPVAR}};
         proxy_read_timeout 60s;
     }
 }
@@ -109,7 +113,9 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto https;
-        proxy_read_timeout 60s;
-    }
+        proxy_read_timeout {{PROXY_TIMEOUT}};
+        proxy_send_timeout {{PROXY_TIMEOUT}};
+        client_body_timeout {{PROXY_TIMEOUT}};
+{{UPLOAD_LINES}}    }
 }
 {{API_END}}

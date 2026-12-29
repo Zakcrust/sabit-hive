@@ -7,18 +7,37 @@
 #
 # Reads from ENV_FILE only (not from the shell, which make fills with the dev .env): ORIGIN (https://<domain>, the
 # hostname), API_PORT, WEB_PORT, CERTBOT_EMAIL, optional API_DOMAIN (a second hostname that serves only the API)
-# and MAX_BODY (nginx client_max_body_size, default 10m). Reads the Cloudflare token from the environment or
-# from .env.cloudflare (CF_ENV_FILE), never from ENV_FILE, because pm2 hands every ENV_FILE variable to the API.
+# and MAX_BODY (nginx client_max_body_size, default 10m).
+#
+# The Cloudflare token (and SERVER_IP, optional) is read from, in order: the environment (CLOUDFLARE_API_TOKEN),
+# the file named by CF_ENV_FILE, .env.cloudflare in the project, and the hive's own file
+# ~/.config/sabit-hive/cloudflare.env, which the Sabit Hive monitor writes (More, Production). It is never read
+# from ENV_FILE, because pm2 hands every ENV_FILE variable to the API.
+#
+# PROD_ROOT runs the script for another project folder: the hive runs it that way, so a project does not need a
+# copy of this script.
 # Every step can be run again: records are updated in place, the certificate is kept until it is due.
 set -euo pipefail
 shopt -s inherit_errexit
 
-cd "$(dirname "$0")/.."
+self_root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "${PROD_ROOT:-$self_root}"
 step="${1:-all}"
 env_file="${ENV_FILE:-.env.prod}"
-cf_env_file="${CF_ENV_FILE:-.env.cloudflare}"
-tmpl="infra/nginx/app.conf.tmpl"
-webroot="/var/www/certbot"
+hive_cf_file="${XDG_CONFIG_HOME:-$HOME/.config}/sabit-hive/cloudflare.env"
+if [ -n "${CF_ENV_FILE:-}" ]; then cf_env_file="$CF_ENV_FILE"
+elif [ -f .env.cloudflare ]; then cf_env_file=".env.cloudflare"
+else cf_env_file="$hive_cf_file"; fi
+tmpl="${PROD_TMPL:-$self_root/infra/nginx/app.conf.tmpl}"
+[ -f "$tmpl" ] || tmpl="infra/nginx/app.conf.tmpl"
+webroot="${WEBROOT:-/var/www/certbot}"
+# Where root commands run and where nginx and Let's Encrypt keep their files. The overrides exist for tests.
+SUDO="${SUDO-sudo}"
+nginx_dir="${NGINX_DIR:-/etc/nginx}"
+nginx_bin="${NGINX_BIN:-nginx}"
+nginx_reload="${NGINX_RELOAD:-systemctl reload nginx}"
+le_dir="${LE_DIR:-/etc/letsencrypt}"
+certbot_bin="${CERTBOT_BIN:-certbot}"
 cf_api="${CF_API_BASE:-https://api.cloudflare.com/client/v4}"
 dns_wait="${DNS_WAIT_SECONDS:-300}"
 
@@ -34,6 +53,7 @@ WEB_PORT="$(envval WEB_PORT)"; WEB_PORT="${WEB_PORT:-3000}"
 API_DOMAIN="$(envval API_DOMAIN)"
 CERTBOT_EMAIL="$(envval CERTBOT_EMAIL)"
 MAX_BODY="$(envval MAX_BODY)"; MAX_BODY="${MAX_BODY:-10m}"
+PROXY_TIMEOUT="$(envval PROXY_TIMEOUT)"; PROXY_TIMEOUT="${PROXY_TIMEOUT:-60s}"
 WITH_WEB="${WITH_WEB:-}"
 
 case "$ORIGIN" in
@@ -47,27 +67,40 @@ host_re='^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$'
 [ -z "$API_DOMAIN" ] || [[ "$API_DOMAIN" =~ $host_re ]] || die "API_DOMAIN '$API_DOMAIN' is not a hostname"
 [[ "$API_PORT" =~ ^[0-9]+$ && "$WEB_PORT" =~ ^[0-9]+$ ]] || die "API_PORT and WEB_PORT must be numbers"
 [[ "$MAX_BODY" =~ ^[0-9]+[kmg]?$ ]] || die "MAX_BODY '$MAX_BODY' must look like 10m"
+[[ "$PROXY_TIMEOUT" =~ ^[0-9]+[sm]?$ ]] || die "PROXY_TIMEOUT '$PROXY_TIMEOUT' must look like 60s or 10m"
 SLUG="$(echo "$DOMAIN" | tr -c 'a-z0-9\n' '_')"
+# A variable name: sabit_up_ and 8 hex digits of the domain (nginx refuses names over 46 characters).
+UPVAR="sabit_up_$(printf %s "$DOMAIN" | sha1sum | cut -c1-8)"
 names=("$DOMAIN"); [ -n "$API_DOMAIN" ] && names+=("$API_DOMAIN")
-site="/etc/nginx/sites-available/$DOMAIN"
+for n in "${names[@]}"; do
+  [ "${#n}" -le 46 ] || echo "Note: $n is ${#n} characters. nginx may refuse server names over about 46 with its default server_names_hash_bucket_size 64: if nginx -t says so, set server_names_hash_bucket_size 128; in the http block of nginx.conf." >&2
+done
+site="$nginx_dir/sites-available/$DOMAIN"
 
 # render <http|tls> prints the nginx site. The http stage has only port 80 (for the first certificate).
 render() {
-  STAGE="$1" DOMAIN="$DOMAIN" API_DOMAIN="$API_DOMAIN" API_PORT="$API_PORT" WEB_PORT="$WEB_PORT" SLUG="$SLUG" \
-    MAX_BODY="$MAX_BODY" WITH_WEB="$WITH_WEB" python3 - "$tmpl" <<'PY'
+  STAGE="$1" DOMAIN="$DOMAIN" API_DOMAIN="$API_DOMAIN" API_PORT="$API_PORT" WEB_PORT="$WEB_PORT" SLUG="$SLUG" UPVAR="$UPVAR" \
+    MAX_BODY="$MAX_BODY" PROXY_TIMEOUT="$PROXY_TIMEOUT" WITH_WEB="$WITH_WEB" python3 - "$tmpl" <<'PY'
 import os, re, sys
 e = os.environ
 t = open(sys.argv[1]).read()
 def block(text, name, keep):
     pat = re.compile(r"\{\{%s_BEGIN\}\}\n(.*?)\{\{%s_END\}\}\n" % (name, name), re.S)
     return pat.sub(lambda m: m.group(1) if keep else "", text)
+def mb(v):
+    n = int("".join(c for c in v if c.isdigit()) or 0)
+    return n * {"k": 1 / 1024, "m": 1, "g": 1024}.get(v[-1:], 1 / (1024 * 1024))
+def upload_lines(v):
+    # A body over 50 MB is an upload: stream it to the API instead of spooling it to nginx's temp folder first.
+    return "        proxy_request_buffering off;\n" if mb(v) > 50 else ""
 tls = e["STAGE"] == "tls"
 t = block(t, "TLS", tls)
 t = block(t, "API", tls and bool(e["API_DOMAIN"]))
 web = bool(e["WITH_WEB"])
 vals = {
-    "DOMAIN": e["DOMAIN"], "API_DOMAIN": e["API_DOMAIN"], "API_PORT": e["API_PORT"], "SLUG": e["SLUG"],
-    "MAX_BODY": e["MAX_BODY"], "STAGE": e["STAGE"],
+    "DOMAIN": e["DOMAIN"], "API_DOMAIN": e["API_DOMAIN"], "API_PORT": e["API_PORT"], "SLUG": e["SLUG"], "UPVAR": e["UPVAR"],
+    "MAX_BODY": e["MAX_BODY"], "STAGE": e["STAGE"], "PROXY_TIMEOUT": e["PROXY_TIMEOUT"],
+    "UPLOAD_LINES": upload_lines(e["MAX_BODY"]),
     "SERVER_NAMES": " ".join(n for n in (e["DOMAIN"], e["API_DOMAIN"]) if n),
     "ROOT_PORT": e["WEB_PORT"] if web else e["API_PORT"],
     "ROOT_UPSTREAM_NOTE": ("the SvelteKit server (127.0.0.1:%s)" % e["WEB_PORT"]) if web else "the API too (no web app: WITH_WEB is not set)",
@@ -84,7 +117,8 @@ cf_token() {
     CLOUDFLARE_API_TOKEN="$({ grep -E '^CLOUDFLARE_API_TOKEN=' "$cf_env_file" || true; } | tail -1 | cut -d= -f2-)"
     CLOUDFLARE_ZONE_ID="${CLOUDFLARE_ZONE_ID:-$({ grep -E '^CLOUDFLARE_ZONE_ID=' "$cf_env_file" || true; } | tail -1 | cut -d= -f2-)}"
   fi
-  [ -n "${CLOUDFLARE_API_TOKEN:-}" ] || die "no Cloudflare token: set CLOUDFLARE_API_TOKEN or put it in $cf_env_file (copy .env.cloudflare.example). It needs Zone:DNS:Edit on the domain's zone."
+  [ -n "${CLOUDFLARE_API_TOKEN:-}" ] || die "no Cloudflare token: set it in the Sabit Hive monitor (More, Production), or put CLOUDFLARE_API_TOKEN in $cf_env_file. It needs Zone: Read and DNS: Edit on the domain's zone."
+  SERVER_IP="${SERVER_IP:-$({ grep -E '^SERVER_IP=' "$cf_env_file" 2>/dev/null || true; } | tail -1 | cut -d= -f2-)}"
 }
 
 # cf <method> <path> [json] prints the response body and fails unless Cloudflare says success.
@@ -177,38 +211,48 @@ ssl_mode_hint() {
 # ---------- nginx and certbot (sudo) ----------
 
 install_site() {
-  local stage="$1" tmp
+  local stage="$1" tmp out
+  # A copy of the old file must never sit in sites-available or conf.d: some servers include everything in there
+  # (include /etc/nginx/sites-available/*), and two copies of one site declare its limit_req_zone twice.
+  local backup_dir="$nginx_dir/sabit-launch-backup" backup="$nginx_dir/sabit-launch-backup/$DOMAIN"
   tmp="$(mktemp)"
   render "$stage" > "$tmp"
-  if sudo test -f "$site" && ! sudo grep -q "SABIT-PROD-LAUNCH" "$site"; then
+  if $SUDO test -f "$site" && ! $SUDO grep -q "SABIT-PROD-LAUNCH" "$site"; then
     rm -f "$tmp"
     die "$site exists and was not written by this script. Move it away (or merge it into $tmpl) and run again."
   fi
-  sudo mkdir -p "$webroot"
-  if sudo test -f "$site"; then sudo cp "$site" "$site.bak"; fi
-  sudo install -m 644 "$tmp" "$site"
+  # An earlier version of this script left $site.bak next to the site. It is ours if it carries the marker.
+  if $SUDO test -f "$site.bak" && $SUDO grep -q "SABIT-PROD-LAUNCH" "$site.bak"; then $SUDO rm -f "$site.bak"; fi
+  $SUDO mkdir -p "$webroot" "$backup_dir"
+  local had=""
+  if $SUDO test -f "$site"; then $SUDO cp "$site" "$backup"; had=1; fi
+  $SUDO install -m 644 "$tmp" "$site"
   rm -f "$tmp"
-  sudo ln -sfn "../sites-available/$DOMAIN" "/etc/nginx/sites-enabled/$DOMAIN"
-  local out
-  if ! out="$(sudo nginx -t 2>&1)"; then
-    if sudo test -f "$site.bak"; then sudo mv "$site.bak" "$site"; else sudo rm -f "$site" "/etc/nginx/sites-enabled/$DOMAIN"; fi
+  if [ -d "$nginx_dir/sites-enabled" ]; then $SUDO ln -sfn "../sites-available/$DOMAIN" "$nginx_dir/sites-enabled/$DOMAIN"; fi
+  if ! out="$($SUDO "$nginx_bin" -t 2>&1)"; then
+    if [ -n "$had" ]; then $SUDO cp "$backup" "$site"; else $SUDO rm -f "$site" "$nginx_dir/sites-enabled/$DOMAIN"; fi
     echo "$out" >&2
-    die "nginx -t failed with the new site; the previous file is restored"
+    # Does nginx accept the server as it was before this launch? If not, the fault is not in this site.
+    if again="$($SUDO "$nginx_bin" -t 2>&1)"; then
+      die "nginx -t failed with the new site; the previous file is restored"
+    fi
+    echo "$again" >&2
+    die "nginx -t also fails with the previous site, so the fault is in the server's other nginx files, not in this launch. The previous file is restored. Find it with: sudo $nginx_bin -t, and for a variable name that is too long: sudo $nginx_bin -T | grep -oE '\\\$[A-Za-z0-9_]{44,}' | sort -u"
   fi
-  sudo systemctl reload nginx
+  $SUDO $nginx_reload
   say "nginx: $site installed ($stage stage) and reloaded"
 }
 
-have_cert() { sudo test -f "/etc/letsencrypt/live/$DOMAIN/fullchain.pem"; }
+have_cert() { $SUDO test -f "$le_dir/live/$DOMAIN/fullchain.pem"; }
 
 do_cert() {
   [ -n "$CERTBOT_EMAIL" ] || die "set CERTBOT_EMAIL in $env_file (Let's Encrypt sends expiry warnings there)"
   local args=(certonly --webroot -w "$webroot" --cert-name "$DOMAIN" --non-interactive --agree-tos -m "$CERTBOT_EMAIL"
     --keep-until-expiring --expand --deploy-hook "systemctl reload nginx")
   for n in "${names[@]}"; do args+=(-d "$n"); done
-  sudo certbot "${args[@]}"
-  have_cert || die "certbot finished but /etc/letsencrypt/live/$DOMAIN/fullchain.pem is missing"
-  say "TLS: certificate for ${names[*]} is in /etc/letsencrypt/live/$DOMAIN (renewed by the certbot timer, nginx reloads after renewal)"
+  $SUDO "$certbot_bin" "${args[@]}"
+  have_cert || die "certbot finished but $le_dir/live/$DOMAIN/fullchain.pem is missing"
+  say "TLS: certificate for ${names[*]} is in $le_dir/live/$DOMAIN (renewed by the certbot timer, nginx reloads after renewal)"
 }
 
 do_check() {
@@ -225,7 +269,7 @@ do_check() {
 }
 
 preflight() {
-  for c in curl jq dig python3 nginx certbot sudo; do
+  for c in curl jq dig python3 "$nginx_bin" "$certbot_bin" ${SUDO:+sudo}; do
     command -v "$c" >/dev/null || die "$c is not installed"
   done
   local code
@@ -236,7 +280,7 @@ preflight() {
     [ "$code" = 200 ] || die "the web app does not answer on 127.0.0.1:$WEB_PORT/healthz ($code): run make prod-up WITH_WEB=1 first"
   fi
   grep -qE '^PUBLIC_API_BASE_URL=$' "$env_file" || echo "Note: PUBLIC_API_BASE_URL in $env_file is not empty; the site serves /v1/ on its own origin, so leave it empty unless you know why."
-  sudo -v || die "this needs sudo for nginx and certbot"
+  [ -z "$SUDO" ] || $SUDO -v || die "this needs sudo for nginx and certbot"
 }
 
 case "$step" in
@@ -244,6 +288,10 @@ case "$step" in
     render "${2:-tls}" ;;
   dns)
     do_dns "${CF_PROXIED:-true}" ;;
+  proxy)
+    cf_token; ZONE="$(zone_id)"; ip="$(server_ip)"
+    for n in "${names[@]}"; do upsert_a "$n" "$ip" true >/dev/null; done
+    ssl_mode_hint ;;
   nginx)
     if have_cert; then install_site tls; else install_site http; fi ;;
   cert)
@@ -261,5 +309,5 @@ case "$step" in
     do_check
     say "done: $ORIGIN" ;;
   *)
-    die "unknown step '$step' (all, dns, nginx, cert, check, render)" ;;
+    die "unknown step '$step' (all, dns, proxy, nginx, cert, check, render)" ;;
 esac

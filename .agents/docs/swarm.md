@@ -129,6 +129,7 @@ If `agy` or `kiro-cli` is not on `$PATH`, set `SWARM_AGY_BIN` or `SWARM_KIRO_BIN
 - **Board:** the home view. Backlog items as cards in lanes by who acts next (Needs you, Working now, Up next, Done), with handoffs and questions in each card's history.
 - **Interactions:** a map of who handed to, asked or answered whom, with the router in the middle, and the same facts as a searchable, sortable list. Click an agent (or focus it and press Enter) to narrow the list to it.
 - **Decisions:** records in `docs/decisions/`, with assumptions flagged.
+- **Production** (More menu, and a button in the status panel once every item is done): the hive-wide Cloudflare token, the domain and DNS plan, the `.env.prod` form, the launch steps with their streamed output, and a scan of what is running for the project or for all projects. Details in `deployment.md`.
 - **Escalations:** a card in the **Needs you** lane with a reply box. **New goal** and **Pause** are in the header; project, notification and browser settings are under **More**.
 
 Design direction and the antislop report are in `tools/swarm/DESIGN.md` and `tools/swarm/ANTISLOP-REPORT.md`.

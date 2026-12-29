@@ -13,7 +13,7 @@ These are defaults. The user may change any of them; never work around one silen
 5. **Anti-slop applies to all UI and copy.** Load `.agents/skills/antislop` + `antislop-ui` + `antislop-extended-ux` before UI work. Every visible string needs a reason; default is no explanatory text. Run the Delivery Gate and the extended-ux supplement and put both PASS/FAIL reports and the copy inventory in the PR.
 6. **Layer direction is one-way.** Backend: `handler → service → repository`. Frontend: `routes → features → shared`. See `architecture.md`.
 7. **Never invent** endpoints, env vars, commands, columns or colors. Unknown means `TBD-critical|important|optional` in the doc and a question to the user.
-8. **Secrets** are env var names only (`.env.example`). Never commit values.
+8. **Secrets** are env var names only (`.env.example`). Never commit values. Every env var the app reads goes in `.env.example` and, if production needs it, in `.env.prod.example` too: the Production view builds its form from the second one, and a variable missing there shows up only as a crash after release.
 9. **Tests ship with code.** Bug fix means a failing test first.
 10. **Don't claim done** until `make verify` output is pasted as evidence.
 11. **Hard-to-reverse choices** (stack, schema shape, auth model) get an ADR in `docs/adr/` after the user agrees.

@@ -108,6 +108,12 @@
       </div>
     </section>
 
+    <section id="p-git" role="tabpanel" aria-labelledby="t-git" hidden>
+      <div id="git-head" class="git-head"></div>
+      <div id="git-subs" class="git-subs" role="group" aria-label="Git views"></div>
+      <div id="git-body" class="git-body" aria-live="polite"></div>
+    </section>
+
     <section id="p-files" role="tabpanel" aria-labelledby="t-files" hidden>
       <div id="files-slots" class="slots"></div>
       <div id="files-next" class="next" hidden>
@@ -205,6 +211,13 @@
     <button type="button" id="notify-refresh">Check database</button>
     <button type="button" id="notify-close">Close</button>
   </div>
+</dialog>
+<dialog id="prod-dialog" aria-labelledby="prod-title">
+  <div class="prod-head">
+    <span id="prod-title" class="dlg-title"></span>
+    <button type="button" id="prod-close">Close</button>
+  </div>
+  <div id="prod-body"></div>
 </dialog>
 <script type="module" src="js/main.js"></script>
 </body>

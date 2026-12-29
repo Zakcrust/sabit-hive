@@ -51,6 +51,21 @@ test("paused, setup and finished states", () => {
   assert.equal(summarize(mk([item("A", "done")]), { setup: "" }, {}).headline, "Everything is done");
 });
 
+test("a finished backlog offers the launch, and a launched one the production view", () => {
+  const done = [item("A", "done"), item("B", "done")];
+  const ready = summarize(mk(done, [], { launch: { ready: true, launched: false } }), { setup: "" }, {});
+  assert.equal(ready.headline, "Everything is done. Ready to launch");
+  assert.deepEqual(ready.actions.map((a) => a.id), ["open-prod", "new-goal"]);
+  assert.equal(ready.actions[0].primary, true);
+  const live = summarize(mk(done, [], { launch: { ready: true, launched: true, domain: "app.example.com" } }), { setup: "" }, {});
+  assert.match(live.detail, /live at app\.example\.com/);
+  assert.equal(live.actions[0].label, "Production");
+  const plain = summarize(mk(done), { setup: "" }, {});
+  assert.deepEqual(plain.actions.map((a) => a.id), ["new-goal"]);
+  const mid = summarize(mk([item("A", "done"), item("B", "ready")], [], { launch: { ready: false } }), { setup: "" }, {});
+  assert.ok(!mid.actions.some((a) => a.id === "open-prod"), "no launch while items are open");
+});
+
 test("the pill is plain language", () => {
   assert.equal(pillOf(null, null, "ok").text, "Connecting");
   assert.equal(pillOf(mk([]), null, "down").text, "Server unreachable");
